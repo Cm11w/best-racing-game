@@ -34,6 +34,10 @@ MR.initInput = function initInput(canvas) {
     if (e.code === 'KeyR') input.pressed.r = true;
     if (e.code === 'KeyP') input.pressed.p = true;
     if (e.code === 'KeyM') input.pressed.m = true;
+    if (e.code === 'Digit1') input.pressed.m1 = true;
+    if (e.code === 'Digit2') input.pressed.m2 = true;
+    if (e.code === 'Digit3') input.pressed.m3 = true;
+    if (e.code === 'Tab') { input.pressed.tab = true; e.preventDefault(); }
     if (e.code === 'ArrowLeft') input.pressed.left = true;
     if (e.code === 'ArrowRight') input.pressed.right = true;
     if (e.code === 'ArrowUp') input.pressed.up = true;

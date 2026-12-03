@@ -61,6 +61,16 @@ MR.newGame = function newGame(seed) {
     results: null,
     raceBestLap: null,
     newBest: false,
+    mode: 'quick',
+    champRound: 0,
+    champPoints: {},
+    champAwarded: false,
+    lastLap: null,
+    driftPoints: 0,
+    driftChain: 0,
+    slipstream: false,
+    slipstreamTarget: null,
+    ghostDelta: null,
     circuitBest: {},
     scrapeCooldown: 0,
     ridgeFar: MR.makeRidge(seed + 11, 14),
@@ -79,7 +89,9 @@ MR.resetRace = function resetRace(G) {
 
   G.player = MR.makeRacer('YOU', true, G.car.style, G.car.body, G.car.trim, 1, 0);
   G.player.x = -0.35;
-  G.rivals = MR.RIVALS.map(function (r, i) {
+  // Time Trial runs solo against the ghost of your best lap; the other
+  // modes field all seven rivals.
+  G.rivals = G.mode === 'timetrial' ? [] : MR.RIVALS.map(function (r, i) {
     const racer = MR.makeRacer(r.name, false, r.style, r.body, r.trim, r.skill, (i % 3 - 1) * 0.4);
     racer.totalDist = 380 + i * 320;
     racer.x = i % 2 === 0 ? 0.35 : -0.35;
@@ -107,6 +119,13 @@ MR.resetRace = function resetRace(G) {
   G.results = null;
   G.raceBestLap = null;
   G.newBest = false;
+  G.lastLap = null;
+  G.driftPoints = 0;
+  G.driftChain = 0;
+  G.slipstream = false;
+  G.slipstreamTarget = null;
+  G.ghostDelta = null;
+  G.champAwarded = false;
   G.countdown = 3.0;
   G.countStage = 0;
   G.state = 'countdown';
@@ -125,6 +144,16 @@ MR.setupBackdrop = function setupBackdrop(G) {
   });
 };
 
+// Menu start: a championship always opens on circuit 1 with a clean table.
+MR.startFromMenu = function startFromMenu(G) {
+  if (G.mode === 'championship') {
+    G.champRound = 0;
+    G.champPoints = {};
+    G.trackIndex = 0;
+  }
+  MR.resetRace(G);
+};
+
 MR.finalizeResults = function finalizeResults(G) {
   const finishDist = MR.LAPS_TOTAL * G.track.trackLength;
   const racers = G.rivals.concat([G.player]);
@@ -139,6 +168,16 @@ MR.finalizeResults = function finalizeResults(G) {
   });
   rows.sort(function (a, b) { return a.totalTime - b.totalTime; });
   rows.forEach(function (row, i) { row.pos = i + 1; });
+  // Championship points: 10-8-6-5-4-3-2-1 by finishing position, banked
+  // into the cumulative table exactly once per race.
+  if (G.mode === 'championship' && !G.champAwarded) {
+    G.champAwarded = true;
+    rows.forEach(function (row) {
+      row.racePoints = MR.CHAMP_POINTS[row.pos - 1] || 0;
+      G.champPoints[row.name] = (G.champPoints[row.name] || 0) + row.racePoints;
+      row.champTotal = G.champPoints[row.name];
+    });
+  }
   G.results = rows;
   G.raceBestLap = Math.min.apply(null, rows.map(function (r) { return r.bestLap; }));
   const playerRow = rows.find(function (r) { return r.isPlayer; });
@@ -152,6 +191,7 @@ MR.finalizeResults = function finalizeResults(G) {
 MR.finishRace = function finishRace(G) {
   const finalLap = G.raceTime - G.lapStart;
   G.lapTimes.push(finalLap);
+  G.lastLap = finalLap;
   G.bestLap = G.bestLap === null ? finalLap : Math.min(G.bestLap, finalLap);
   G.player.bestLap = G.bestLap;
   G.player.finishTime = G.raceTime;
@@ -172,6 +212,7 @@ MR.trackLapCrossings = function trackLapCrossings(G) {
     }
     const lapTime = G.raceTime - G.lapStart;
     G.lapTimes.push(lapTime);
+    G.lastLap = lapTime;
     G.bestLap = G.bestLap === null ? lapTime : Math.min(G.bestLap, lapTime);
     G.lapStart = G.raceTime;
     MR.setBanner(G, playerIndex === MR.LAPS_TOTAL - 1 ? 'FINAL LAP' : 'LAP ' + (playerIndex + 1), 2.4);
@@ -216,14 +257,23 @@ MR.stepMenu = function stepMenu(G, dt) {
   MR.drainClicks().forEach(function (click) {
     rects.cars.forEach(function (r, i) { if (MR.pointInRect(click, r)) { G.carIndex = i; MR.setupBackdrop(G); } });
     rects.tracks.forEach(function (r, i) { if (MR.pointInRect(click, r)) { G.trackIndex = i; MR.setupBackdrop(G); } });
-    if (MR.pointInRect(click, rects.start)) MR.resetRace(G);
+    rects.modes.forEach(function (r, i) { if (MR.pointInRect(click, r)) { G.mode = MR.MODES[i].id; MR.setupBackdrop(G); } });
+    if (MR.pointInRect(click, rects.start)) MR.startFromMenu(G);
   });
   const pressed = MR.input.pressed;
   if (pressed.left) { G.carIndex = (G.carIndex + 2) % 3; MR.setupBackdrop(G); }
   if (pressed.right) { G.carIndex = (G.carIndex + 1) % 3; MR.setupBackdrop(G); }
   if (pressed.up) { G.trackIndex = (G.trackIndex + 2) % 3; MR.setupBackdrop(G); }
   if (pressed.down) { G.trackIndex = (G.trackIndex + 1) % 3; MR.setupBackdrop(G); }
-  if (pressed.enter) MR.resetRace(G);
+  if (pressed.m1) { G.mode = 'quick'; MR.setupBackdrop(G); }
+  if (pressed.m2) { G.mode = 'championship'; MR.setupBackdrop(G); }
+  if (pressed.m3) { G.mode = 'timetrial'; MR.setupBackdrop(G); }
+  if (pressed.tab) {
+    const idx = MR.MODES.findIndex(function (m) { return m.id === G.mode; });
+    G.mode = MR.MODES[(idx + 1) % MR.MODES.length].id;
+    MR.setupBackdrop(G);
+  }
+  if (pressed.enter) MR.startFromMenu(G);
   if (pressed.m) MR.audio.toggleMute();
 };
 
@@ -262,6 +312,14 @@ MR.stepRace = function stepRace(G, dt) {
   MR.stepPlayer(G, dt, controls);
   G.rivals.forEach(function (rival) { MR.stepRival(G, rival, dt); });
   MR.stepParticles(G, dt);
+  // Time Trial ghost: live delta against best-lap pace at this point of
+  // the lap (negative = ahead of the ghost).
+  if (G.mode === 'timetrial' && G.bestLap !== null) {
+    const lapFrac = (G.player.totalDist % G.track.trackLength) / G.track.trackLength;
+    G.ghostDelta = (G.raceTime - G.lapStart) - G.bestLap * lapFrac;
+  } else {
+    G.ghostDelta = null;
+  }
   MR.trackLapCrossings(G);
   MR.refreshStandings(G);
 
@@ -294,12 +352,28 @@ MR.stepFinished = function stepFinished(G, dt) {
   MR.stepParticles(G, dt);
   const rects = MR.resultsRects();
   MR.drainClicks().forEach(function (click) {
-    if (MR.pointInRect(click, rects.again)) MR.resetRace(G);
+    if (MR.pointInRect(click, rects.again)) MR.advanceAfterResults(G);
     if (MR.pointInRect(click, rects.change)) MR.setupBackdrop(G);
   });
-  if (MR.input.pressed.r || MR.input.pressed.enter) MR.resetRace(G);
+  if (MR.input.pressed.r || MR.input.pressed.enter) MR.advanceAfterResults(G);
   if (MR.input.pressed.escape) MR.setupBackdrop(G);
   if (MR.input.pressed.m) MR.audio.toggleMute();
+};
+
+// Results "again": next championship circuit, a fresh championship after
+// the final round, or a straight rematch in the other modes.
+MR.advanceAfterResults = function advanceAfterResults(G) {
+  if (G.mode === 'championship') {
+    if (G.champRound < MR.CIRCUITS.length - 1) {
+      G.champRound++;
+      G.trackIndex = G.champRound;
+    } else {
+      G.champRound = 0;
+      G.champPoints = {};
+      G.trackIndex = 0;
+    }
+  }
+  MR.resetRace(G);
 };
 
 MR.step = function step(G, dt) {
@@ -328,13 +402,14 @@ MR.updateStatus = function updateStatus(G) {
   const el = document.getElementById('status');
   if (!el) return;
   const lap = Math.min(MR.LAPS_TOTAL, Math.floor(G.player.totalDist / G.track.trackLength) + 1);
-  let msg = 'state=' + G.state + ' lap=' + lap + ' pos=' + G.position + ' time=' + G.raceTime.toFixed(2) + ' speed=' + MR.kmh(G.player.speed);
+  let msg = 'state=' + G.state + ' mode=' + G.mode + ' lap=' + lap + ' pos=' + G.position + ' time=' + G.raceTime.toFixed(2) + ' speed=' + MR.kmh(G.player.speed) + ' drift=' + Math.floor(G.driftPoints || 0);
   if (G.state === 'finished' && G.results) {
     const row = G.results.find(function (r) { return r.isPlayer; });
-    msg = 'FINISHED pos=' + row.pos + ' total=' + MR.formatTime(row.totalTime) + ' best=' + MR.formatTime(row.bestLap);
+    msg = 'FINISHED mode=' + G.mode + ' pos=' + row.pos + ' total=' + MR.formatTime(row.totalTime) + ' best=' + MR.formatTime(row.bestLap) + ' drift=' + Math.floor(G.driftPoints || 0);
+    if (G.mode === 'championship') msg += ' pts=' + (row.racePoints || 0) + ' champ=' + (row.champTotal || 0) + ' round=' + (G.champRound + 1);
   }
   el.textContent = msg;
-  window.__MR_STATE = { state: G.state, lap: lap, position: G.position, raceTime: G.raceTime, finished: G.state === 'finished' };
+  window.__MR_STATE = { state: G.state, mode: G.mode, lap: lap, position: G.position, raceTime: G.raceTime, finished: G.state === 'finished', driftPoints: Math.floor(G.driftPoints || 0) };
 };
 
 MR.boot = function boot() {
@@ -351,6 +426,8 @@ MR.boot = function boot() {
     MR.setupShot(G, shot);
   } else if (params.get('demo') === '1') {
     G.demo = true;
+    const modeParam = params.get('mode');
+    if (modeParam === 'championship' || modeParam === 'timetrial' || modeParam === 'quick') G.mode = modeParam;
     G.timeScale = parseFloat(params.get('fast') || '5') || 5;
     G.carIndex = MR.clamp(parseInt(params.get('car') || '0', 10) || 0, 0, 2);
     G.trackIndex = MR.clamp(parseInt(params.get('track') || '0', 10) || 0, 0, 2);

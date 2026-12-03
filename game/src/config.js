@@ -19,6 +19,15 @@ MR.CENTRIFUGAL = 0.315;
 MR.OFFROAD_LIMIT = 0.34; // fraction of top speed allowed off the asphalt
 MR.CAR_WIDTH = 0.62; // lateral half-width used for contact checks, in road units
 
+// Race modes. Championship runs the three circuits in order; points below
+// are awarded per finishing position (P1..P8) after every championship race.
+MR.MODES = [
+  { id: 'quick', name: 'Quick Race', blurb: 'One race, 8 racers' },
+  { id: 'championship', name: 'Championship', blurb: '3 circuits · points' },
+  { id: 'timetrial', name: 'Time Trial', blurb: 'Solo · ghost lap' },
+];
+MR.CHAMP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+
 MR.kmh = function kmh(speed) {
   return Math.round((speed / MR.MAX_SPEED) * 302);
 };

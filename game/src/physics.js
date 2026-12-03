@@ -13,9 +13,25 @@ MR.stepPlayer = function stepPlayer(G, dt, controls) {
   const player = G.player;
   const maxSpeed = MR.MAX_SPEED * car.topSpeed;
   const boosting = G.boostTime > 0;
-  const maxEff = boosting ? maxSpeed * 1.3 : maxSpeed;
   const speedPercent = player.speed / maxSpeed;
   const segment = MR.findSegment(G.track, player.totalDist + MR.PLAYER_Z);
+
+  // Slipstream: tucked in behind a rival, the tow adds pace and a little
+  // top speed. It rewards closing in before pulling out to pass.
+  G.slipstream = false;
+  G.slipstreamTarget = null;
+  if (speedPercent > 0.45 && !boosting) {
+    for (let i = 0; i < G.rivals.length; i++) {
+      const r = G.rivals[i];
+      const dz = r.totalDist - player.totalDist;
+      if (dz > 150 && dz < 1500 && Math.abs(r.x - player.x) < 0.45) {
+        G.slipstream = true;
+        G.slipstreamTarget = r.name;
+        break;
+      }
+    }
+  }
+  const maxEff = boosting ? maxSpeed * 1.3 : G.slipstream ? maxSpeed * 1.05 : maxSpeed;
 
   // Longitudinal: throttle, brake, coast-down, boost surge.
   const accelRate = (maxSpeed / 4.4) * car.accel;
@@ -30,7 +46,12 @@ MR.stepPlayer = function stepPlayer(G, dt, controls) {
       kind: 'flame', x: player.x, z: player.totalDist - 40,
       vx: (G.rng() - 0.5) * 0.4, life: 0.32, age: 0, size: 0.5 + G.rng() * 0.5,
     });
+    MR.spawnParticle(G, {
+      kind: 'spark', x: player.x + (G.rng() - 0.5) * 0.5, z: player.totalDist - 60,
+      vx: (G.rng() - 0.5) * 2.6, life: 0.3, age: 0, size: 0.35 + G.rng() * 0.4,
+    });
   }
+  if (G.slipstream) player.speed += maxSpeed * 0.11 * dt;
 
   // Off the asphalt: heavy drag and a rumble through the camera.
   const offroad = Math.abs(player.x) > 1;
@@ -52,14 +73,20 @@ MR.stepPlayer = function stepPlayer(G, dt, controls) {
     G.drifting = true;
     G.boostCharge = Math.min(1, G.boostCharge + dt * 0.52);
     player.speed -= maxSpeed * 0.055 * dt;
-    for (let i = 0; i < 2; i++) {
+    // Drift points: faster, harder drifts score more; the chain banks into
+    // the race total the moment the drift ends.
+    const gained = dt * (90 + speedPercent * 170) * (1 + Math.abs(controls.steer) * 0.6);
+    G.driftChain = (G.driftChain || 0) + gained;
+    G.driftPoints = (G.driftPoints || 0) + gained;
+    for (let i = 0; i < 3; i++) {
       MR.spawnParticle(G, {
-        kind: 'smoke', x: player.x + (G.rng() - 0.5) * 0.3, z: player.totalDist - 50,
-        vx: -controls.steer * (0.6 + G.rng() * 0.8), life: 0.9, age: 0, size: 0.5 + G.rng() * 0.9,
+        kind: 'smoke', x: player.x + (G.rng() - 0.5) * 0.36, z: player.totalDist - 50,
+        vx: -controls.steer * (0.6 + G.rng() * 0.9), life: 1.0, age: 0, size: 0.6 + G.rng() * 1.0,
       });
     }
   } else if (G.drifting) {
     G.drifting = false;
+    G.driftChain = 0;
     if (!controls.drift && G.boostCharge >= 0.3) {
       G.boostTime = 0.7 + G.boostCharge * 1.6;
       G.boostJustFired = true;

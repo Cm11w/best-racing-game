@@ -52,29 +52,36 @@ MR.buildTrack = function buildTrack(circuit, seed) {
   }[circuit.theme];
 
   for (let i = 8; i < total; i++) {
-    if (rng() < 0.5) {
+    if (rng() < 0.62) {
       const side = rng() < 0.5 ? -1 : 1;
       segments[i].sprites.push({
         type: props[Math.floor(rng() * props.length)],
-        offset: side * (1.6 + rng() * 2.6),
-        scale: 0.8 + rng() * 0.7,
+        offset: side * (1.35 + rng() * 2.2),
+        scale: 0.95 + rng() * 0.8,
       });
     }
-    if (rng() < 0.2) {
+    if (rng() < 0.3) {
       const side2 = rng() < 0.5 ? -1 : 1;
       segments[i].sprites.push({
         type: props[Math.floor(rng() * props.length)],
-        offset: side2 * (2.4 + rng() * 3.4),
-        scale: 0.7 + rng() * 0.9,
+        offset: side2 * (2.2 + rng() * 3.2),
+        scale: 0.85 + rng() * 1.0,
       });
     }
   }
   // Landmarks: one lighthouse on the coast, one big mesa in the canyon, one summit cabin.
+  // The lighthouse stands just past the start straight so the cover frame
+  // (looking at the gantry from 9 segments back) reads it clearly.
   if (circuit.theme === 'coast') {
-    const at = Math.floor(total * 0.14);
-    segments[at].sprites.push({ type: 'lighthouse', offset: -3.4, scale: 1.5 });
+    segments[22].sprites.push({ type: 'lighthouse', offset: 2.35, scale: 2.2 });
     segments[Math.floor(total * 0.5)].sprites.push({ type: 'harbour', offset: 2.6, scale: 1.3 });
+    segments[Math.floor(total * 0.72)].sprites.push({ type: 'harbour', offset: -2.4, scale: 1.1 });
   }
+  // Grandstands flank the start/finish straight on every circuit, close
+  // enough to the road to read in the cover frame.
+  segments[5].sprites.push({ type: 'grandstand', offset: 1.6, scale: 3.0 });
+  segments[20].sprites.push({ type: 'grandstand', offset: -1.6, scale: 2.6 });
+  segments[30].sprites.push({ type: 'grandstand', offset: 1.7, scale: 2.2 });
   if (circuit.theme === 'canyon') {
     segments[Math.floor(total * 0.48)].sprites.push({ type: 'mesa', offset: -4.2, scale: 1.8 });
     segments[Math.floor(total * 0.78)].sprites.push({ type: 'arch', offset: 3.2, scale: 1.4 });
@@ -87,7 +94,23 @@ MR.buildTrack = function buildTrack(circuit, seed) {
     segments[idx].sprites.push({ type: 'billboard', offset: 1.5, scale: 1, text: c.name.toUpperCase() });
     const idx2 = (c.segment - 14 + total) % total;
     segments[idx2].sprites.push({ type: 'billboard', offset: -1.5, scale: 0.9, text: 'MERIDIAN GP' });
+    // Corner furniture on the outside of the bend: braking boards count
+    // down 150 / 100 / 50, chevrons point through the turn, tyre stacks
+    // guard the apex, and skid marks darken the drift line.
+    const curveHere = segments[c.segment].curve || segments[(c.segment + 6) % total].curve || 1;
+    const outside = curveHere >= 0 ? -1 : 1; // right bend -> furniture on the left verge
+    const dir = curveHere >= 0 ? 1 : -1;
+    [[20, '150'], [14, '100'], [8, '50']].forEach(function (b) {
+      segments[(c.segment - b[0] + total) % total].sprites.push({ type: 'brakeboard', offset: outside * 1.45, scale: 1, text: b[1] });
+    });
+    [4, 2, 0].forEach(function (back) {
+      segments[(c.segment - back + total) % total].sprites.push({ type: 'chevron', offset: outside * 1.4, scale: 1, dir: dir });
+    });
+    segments[(c.segment + 3) % total].sprites.push({ type: 'tyres', offset: outside * 1.3, scale: 0.85 });
+    segments[(c.segment + 6) % total].sprites.push({ type: 'tyres', offset: outside * 1.35, scale: 0.75 });
   });
+  // Skid marks wherever the road bends hard enough to drift.
+  segments.forEach(function (s) { if (Math.abs(s.curve) > 3.1) s.skid = true; });
   // Start gantry marker on segment 0 (rendered as a full-width arch).
   segments[0].gantry = true;
 

@@ -39,6 +39,15 @@ MR.roundRect = function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 };
 
+// Lighten (amt > 0) or darken (amt < 0) a #rrggbb colour for body shading.
+MR.shade = function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = MR.clamp(((n >> 16) & 255) + amt, 0, 255);
+  const g = MR.clamp(((n >> 8) & 255) + amt, 0, 255);
+  const b = MR.clamp((n & 255) + amt, 0, 255);
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+};
+
 MR.makeRidge = function makeRidge(seed, peaks) {
   const rng = MR.makeRng(seed);
   const pts = [];
@@ -125,6 +134,16 @@ MR.renderSegment = function renderSegment(ctx, G, segment) {
     MR.drawFinishLine(ctx, p1, p2);
   } else {
     MR.polygon(ctx, p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, alt ? '#3c4148' : '#43484f');
+    // Skid marks: twin dark streaks through the drift corners.
+    if (segment.skid) {
+      ctx.globalAlpha = 0.34;
+      [-0.36, 0.36].forEach(function (f) {
+        const sw1 = p1.w * 0.085;
+        const sw2 = p2.w * 0.085;
+        MR.polygon(ctx, p1.x + f * p1.w - sw1, p1.y, p1.x + f * p1.w + sw1, p1.y, p2.x + f * p2.w + sw2, p2.y, p2.x + f * p2.w - sw2, p2.y, '#101216');
+      });
+      ctx.globalAlpha = 1;
+    }
     if (alt === 0) {
       const l1 = p1.w * 0.02;
       const l2 = p2.w * 0.02;
@@ -170,7 +189,7 @@ MR.drawFinishLine = function drawFinishLine(ctx, p1, p2) {
   }
 };
 
-MR.drawGantry = function drawGantry(ctx, segment) {
+MR.drawGantry = function drawGantry(ctx, segment, G) {
   let p = segment.p1;
   if (p.camera.z <= MR.CAMERA_DEPTH) p = segment.p2;
   if (p.camera.z <= MR.CAMERA_DEPTH) return;
@@ -196,7 +215,19 @@ MR.drawGantry = function drawGantry(ctx, segment) {
   ctx.font = '700 ' + Math.max(9, bannerH * 0.42) + 'px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('MERIDIAN RUSH GP', (left + right) / 2, bannerTop + bannerH * 0.38);
+  ctx.fillText('MERIDIAN RUSH GP', (left + right) / 2, bannerTop + bannerH * 0.34);
+  // Start-light cluster under the banner text: reds build during the
+  // countdown, green once racing.
+  const lr = Math.max(2.5, bannerH * 0.1);
+  const ly = bannerTop + bannerH * 0.66;
+  const litCount = G && G.state === 'countdown' ? (G.countdown > 2.25 ? 1 : G.countdown > 1.5 ? 2 : 3) : 0;
+  for (let i = 0; i < 3; i++) {
+    const lx = (left + right) / 2 + (i - 1) * lr * 3.1;
+    ctx.fillStyle = '#0b0f16';
+    ctx.beginPath(); ctx.arc(lx, ly, lr * 1.35, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = G && G.state === 'countdown' ? (i < litCount ? '#ff2d2d' : 'rgba(255,255,255,0.16)') : '#2ecc71';
+    ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+  }
   // Pennant flags on the posts.
   ctx.fillStyle = '#e33b2e';
   ctx.beginPath();
@@ -213,7 +244,7 @@ MR.drawGantry = function drawGantry(ctx, segment) {
   ctx.fill();
 };
 
-MR.drawScenery = function drawScenery(ctx, type, x, y, h, text) {
+MR.drawScenery = function drawScenery(ctx, type, x, y, h, text, sprite) {
   if (h < 3) return;
   ctx.save();
   ctx.translate(x, y);
@@ -369,6 +400,87 @@ MR.drawScenery = function drawScenery(ctx, type, x, y, h, text) {
       ctx.textAlign = 'center';
       ctx.fillText('MERIDIAN GP', 0, -44 * u);
     }
+  } else if (type === 'grandstand') {
+    // Tiered stand: crowd dots in team colours, a roof and pennant flags.
+    ctx.fillStyle = '#39424f';
+    ctx.fillRect(-62 * u, -46 * u, 124 * u, 46 * u);
+    ctx.fillStyle = '#2b333f';
+    ctx.fillRect(-62 * u, -46 * u, 124 * u, 6 * u);
+    const crowd = ['#e33b2e', '#ffd23e', '#38bdf8', '#f4f6f8', '#2ecc71', '#f97316', '#ec4899', '#8b5cf6'];
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 16; col++) {
+        ctx.fillStyle = crowd[(row * 7 + col * 13 + ((col * row) % 5)) % crowd.length];
+        ctx.beginPath();
+        ctx.arc((-54 + col * 7.2) * u, (-38 + row * 8.5) * u, 2.5 * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = '#141a26';
+    ctx.beginPath();
+    ctx.moveTo(-70 * u, -46 * u); ctx.lineTo(70 * u, -46 * u); ctx.lineTo(58 * u, -60 * u); ctx.lineTo(-58 * u, -60 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd23e';
+    ctx.fillRect(-58 * u, -60 * u, 116 * u, 3.5 * u);
+    for (let f = 0; f < 5; f++) {
+      const fx = (-48 + f * 24) * u;
+      ctx.strokeStyle = '#e8eef5';
+      ctx.lineWidth = 1.6 * u;
+      ctx.beginPath(); ctx.moveTo(fx, -60 * u); ctx.lineTo(fx, -74 * u); ctx.stroke();
+      ctx.fillStyle = crowd[f % crowd.length];
+      ctx.beginPath();
+      ctx.moveTo(fx, -74 * u); ctx.lineTo(fx + 11 * u, -70.5 * u); ctx.lineTo(fx, -67 * u);
+      ctx.closePath(); ctx.fill();
+    }
+    if (h > 60) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 ' + 8 * u + 'px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('MERIDIAN GP', 0, -49 * u);
+    }
+  } else if (type === 'brakeboard') {
+    // Braking distance board: 150 / 100 / 50 before a named corner.
+    ctx.fillStyle = '#4a4f57';
+    ctx.fillRect(-2 * u, -34 * u, 4 * u, 34 * u);
+    ctx.fillStyle = '#f5f5f0';
+    MR.roundRect(ctx, -17 * u, -62 * u, 34 * u, 30 * u, 3 * u); ctx.fill();
+    ctx.strokeStyle = '#d64541';
+    ctx.lineWidth = 3 * u;
+    MR.roundRect(ctx, -17 * u, -62 * u, 34 * u, 30 * u, 3 * u); ctx.stroke();
+    ctx.fillStyle = '#141a26';
+    ctx.font = '800 ' + 19 * u + 'px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text || '100', 0, -46 * u);
+  } else if (type === 'chevron') {
+    // Yellow chevron board pointing through the turn.
+    const dir = sprite && sprite.dir ? sprite.dir : 1;
+    ctx.fillStyle = '#4a4f57';
+    ctx.fillRect(-2 * u, -30 * u, 4 * u, 30 * u);
+    ctx.fillStyle = '#f7b500';
+    MR.roundRect(ctx, -24 * u, -56 * u, 48 * u, 28 * u, 3 * u); ctx.fill();
+    ctx.strokeStyle = '#141a26';
+    ctx.lineWidth = 2.2 * u;
+    MR.roundRect(ctx, -24 * u, -56 * u, 48 * u, 28 * u, 3 * u); ctx.stroke();
+    ctx.strokeStyle = '#141a26';
+    ctx.lineWidth = 5.5 * u;
+    ctx.lineCap = 'round';
+    [-13, 1].forEach(function (cx) {
+      ctx.beginPath();
+      ctx.moveTo((cx - 6 * dir) * u, -50 * u);
+      ctx.lineTo((cx + 6 * dir) * u, -42 * u);
+      ctx.lineTo((cx - 6 * dir) * u, -34 * u);
+      ctx.stroke();
+    });
+    ctx.lineCap = 'butt';
+  } else if (type === 'tyres') {
+    // Tyre stack guarding a corner apex.
+    for (let t = 0; t < 3; t++) {
+      const ty = (-8 - t * 11) * u;
+      ctx.fillStyle = t === 2 ? '#d64541' : '#1c2129';
+      ctx.beginPath(); ctx.ellipse(0, ty, 15 * u, 6.5 * u, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#39404a';
+      ctx.beginPath(); ctx.ellipse(0, ty - 1.5 * u, 7.5 * u, 3 * u, 0, 0, Math.PI * 2); ctx.fill();
+    }
   } else if (type === 'billboard') {
     ctx.fillStyle = '#4a4f57';
     ctx.fillRect(-30 * u, -34 * u, 5 * u, 34 * u);
@@ -391,32 +503,44 @@ MR.drawScenery = function drawScenery(ctx, type, x, y, h, text) {
 };
 
 // Rear-view car, drawn centred at (x, y) with the tyres resting on y.
-// `braking` lights the tail lamps up so a braking car reads at a glance.
-MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, name, braking) {
+// Gradient-shaded bodywork, rimmed wheels under dark arches, flaring brake
+// lamps; opts.boosting adds exhaust flames and sparks, opts.drifting throws
+// tyre smoke off the rear wheels.
+MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, name, braking, opts) {
   if (w < 4) return;
+  opts = opts || {};
   const aspect = style === 'hatch' ? 0.6 : style === 'v8' ? 0.52 : 0.47;
   const h = w * aspect;
   ctx.save();
   ctx.translate(x, y);
 
-  // Ground shadow.
-  ctx.fillStyle = 'rgba(10,14,20,0.35)';
+  // Soft ground shadow: a wide faint ellipse under a darker core.
+  ctx.fillStyle = 'rgba(10,14,20,0.18)';
   ctx.beginPath();
-  ctx.ellipse(0, -h * 0.02, w * 0.54, h * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -h * 0.01, w * 0.62, h * 0.13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(10,14,20,0.38)';
+  ctx.beginPath();
+  ctx.ellipse(0, -h * 0.02, w * 0.52, h * 0.09, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Wheels.
-  ctx.fillStyle = '#14171c';
-  const ww = w * 0.13;
-  const wh = h * 0.34;
-  ctx.fillRect(-w * 0.5, -wh, ww, wh);
-  ctx.fillRect(w * 0.5 - ww, -wh, ww, wh);
-  ctx.fillStyle = '#39404a';
-  ctx.fillRect(-w * 0.5 + ww * 0.25, -wh * 0.72, ww * 0.5, wh * 0.4);
-  ctx.fillRect(w * 0.5 - ww * 0.75, -wh * 0.72, ww * 0.5, wh * 0.4);
+  // Tyre smoke while drifting: layered puffs spilling off the rear wheels.
+  if (opts.drifting && w > 26) {
+    const puffs = [[-0.42, 0.02, 0.16, 0.3], [-0.55, 0.1, 0.22, 0.24], [-0.3, 0.14, 0.13, 0.2], [0.42, 0.02, 0.16, 0.3], [0.55, 0.1, 0.22, 0.24], [0.3, 0.16, 0.12, 0.18], [0, 0.05, 0.2, 0.16]];
+    puffs.forEach(function (pf) {
+      ctx.fillStyle = 'rgba(238,241,245,' + pf[3] + ')';
+      ctx.beginPath();
+      ctx.arc(pf[0] * w, -pf[1] * h, pf[2] * w * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
 
-  // Body shell per silhouette.
-  ctx.fillStyle = body;
+  // Body shell per silhouette, shaded with a vertical gradient.
+  const bodyGrad = ctx.createLinearGradient(0, -h * 1.05, 0, 0);
+  bodyGrad.addColorStop(0, MR.shade(body, 34));
+  bodyGrad.addColorStop(0.45, body);
+  bodyGrad.addColorStop(1, MR.shade(body, -38));
+  ctx.fillStyle = bodyGrad;
   if (style === 'gt') {
     MR.roundRect(ctx, -w * 0.5, -h * 0.72, w, h * 0.62, w * 0.09); ctx.fill();
     ctx.beginPath();
@@ -429,8 +553,10 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
     ctx.fillStyle = '#1c2129';
     ctx.fillRect(-w * 0.2, -h * 1.14, w * 0.045, h * 0.18);
     ctx.fillRect(w * 0.155, -h * 1.14, w * 0.045, h * 0.18);
-    ctx.fillStyle = body;
+    ctx.fillStyle = bodyGrad;
     MR.roundRect(ctx, -w * 0.54, -h * 1.24, w * 1.08, h * 0.13, w * 0.03); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-w * 0.54, -h * 1.24, w * 1.08, h * 0.035);
     ctx.fillStyle = '#1c2129';
     ctx.fillRect(-w * 0.54, -h * 1.24, w * 0.035, h * 0.2);
     ctx.fillRect(w * 0.505, -h * 1.24, w * 0.035, h * 0.2);
@@ -439,6 +565,8 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
     MR.roundRect(ctx, -w * 0.34, -h * 1.02, w * 0.68, h * 0.42, w * 0.07); ctx.fill();
     ctx.fillStyle = '#1c2129';
     MR.roundRect(ctx, -w * 0.4, -h * 1.1, w * 0.8, h * 0.09, w * 0.02); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(-w * 0.4, -h * 1.1, w * 0.8, h * 0.025);
   } else {
     // Bruiser V8: boxy haunches, narrow cabin, lip spoiler.
     MR.roundRect(ctx, -w * 0.52, -h * 0.7, w * 1.04, h * 0.6, w * 0.05); ctx.fill();
@@ -452,22 +580,68 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
     ctx.fillRect(-w * 0.52, -h * 0.78, w * 1.04, h * 0.07);
   }
 
-  // Glass.
-  ctx.fillStyle = glass;
+  // Shoulder highlight and lower-body shade give the shell its volume.
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(-w * 0.47, -h * 0.7, w * 0.94, h * 0.045);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.fillRect(-w * 0.47, -h * 0.2, w * 0.94, h * 0.09);
+
+  // Wheels drawn over the shell's lower corners so the rims read: dark
+  // arch shading, tyre, bright rim with spokes and hub.
+  const ww = w * 0.145;
+  const wh = h * 0.4;
+  [-1, 1].forEach(function (side) {
+    const wx = side < 0 ? -w * 0.5 : w * 0.5 - ww;
+    const cx = wx + ww / 2;
+    ctx.fillStyle = 'rgba(8,10,14,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(cx, -wh * 0.52, ww * 0.78, wh * 0.66, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#14171c';
+    MR.roundRect(ctx, wx, -wh, ww, wh, ww * 0.22); ctx.fill();
+    if (w > 20) {
+      ctx.fillStyle = '#d5dde6';
+      ctx.beginPath(); ctx.arc(cx, -wh * 0.46, ww * 0.32, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#5b6672';
+      ctx.lineWidth = Math.max(1, ww * 0.08);
+      for (let sp = 0; sp < 3; sp++) {
+        const a = sp * (Math.PI * 2 / 3) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, -wh * 0.46);
+        ctx.lineTo(cx + Math.cos(a) * ww * 0.3, -wh * 0.46 + Math.sin(a) * ww * 0.3);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#39404a';
+      ctx.beginPath(); ctx.arc(cx, -wh * 0.46, ww * 0.12, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+
+  // Glass with a sky gradient and a bright roof edge.
+  const glassGrad = ctx.createLinearGradient(0, -h, 0, -h * 0.7);
+  glassGrad.addColorStop(0, '#eaf7ff');
+  glassGrad.addColorStop(1, glass);
+  ctx.fillStyle = glassGrad;
   if (style === 'hatch') MR.roundRect(ctx, -w * 0.28, -h * 0.96, w * 0.56, h * 0.26, w * 0.03);
   else MR.roundRect(ctx, -w * 0.2, -h * 0.95, w * 0.4, h * 0.2, w * 0.03);
   ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  if (style === 'hatch') ctx.fillRect(-w * 0.28, -h * 0.96, w * 0.56, h * 0.04);
+  else ctx.fillRect(-w * 0.2, -h * 0.95, w * 0.4, h * 0.035);
 
   // Racing stripe.
   ctx.fillStyle = trim;
   const stripeW = style === 'v8' ? w * 0.2 : w * 0.13;
   ctx.fillRect(-stripeW / 2, -h * 0.72, stripeW, h * 0.6);
 
-  // Taillights and plate. Under braking they flare with a red glow.
+  // Taillights and plate. Under braking they flare with a wide red glow.
   if (braking) {
-    ctx.fillStyle = 'rgba(255,45,45,0.4)';
-    MR.roundRect(ctx, -w * 0.47, -h * 0.53, w * 0.26, h * 0.2, w * 0.03); ctx.fill();
-    MR.roundRect(ctx, w * 0.21, -h * 0.53, w * 0.26, h * 0.2, w * 0.03); ctx.fill();
+    [-0.34, 0.34].forEach(function (f) {
+      const glow = ctx.createRadialGradient(f * w, -h * 0.43, 2, f * w, -h * 0.43, w * 0.2);
+      glow.addColorStop(0, 'rgba(255,40,40,0.75)');
+      glow.addColorStop(1, 'rgba(255,40,40,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(f * w - w * 0.2, -h * 0.43 - w * 0.2, w * 0.4, w * 0.4);
+    });
   }
   ctx.fillStyle = braking ? '#ff1f1f' : '#ff4d4d';
   if (style === 'v8') {
@@ -479,12 +653,52 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
     MR.roundRect(ctx, -w * 0.44, -h * 0.48, w * 0.2, h * 0.1, w * 0.02); ctx.fill();
     MR.roundRect(ctx, w * 0.24, -h * 0.48, w * 0.2, h * 0.1, w * 0.02); ctx.fill();
   }
+  if (braking) {
+    ctx.fillStyle = '#ffe3e3';
+    ctx.fillRect(-w * 0.4, -h * 0.455, w * 0.12, h * 0.045);
+    ctx.fillRect(w * 0.28, -h * 0.455, w * 0.12, h * 0.045);
+  }
   ctx.fillStyle = '#f4f6f8';
   ctx.fillRect(-w * 0.07, -h * 0.3, w * 0.14, h * 0.09);
-  // Exhausts.
-  ctx.fillStyle = '#9aa3ad';
-  ctx.fillRect(-w * 0.3, -h * 0.14, w * 0.07, h * 0.05);
-  ctx.fillRect(w * 0.23, -h * 0.14, w * 0.07, h * 0.05);
+  // Exhausts: bright rims, dark throats.
+  [-0.3, 0.23].forEach(function (f) {
+    ctx.fillStyle = '#c8d2dc';
+    ctx.fillRect(f * w, -h * 0.145, w * 0.07, h * 0.055);
+    ctx.fillStyle = '#2b333f';
+    ctx.fillRect(f * w + w * 0.012, -h * 0.132, w * 0.046, h * 0.03);
+  });
+
+  // Boost flames with a blue-hot core, plus a spray of sparks.
+  if (opts.boosting) {
+    [-0.265, 0.265].forEach(function (f) {
+      const ex = f * w;
+      const ey = -h * 0.12;
+      ctx.fillStyle = 'rgba(251,133,0,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(ex - w * 0.06, ey);
+      ctx.quadraticCurveTo(ex - w * 0.045, ey + h * 0.2, ex, ey + h * 0.31);
+      ctx.quadraticCurveTo(ex + w * 0.045, ey + h * 0.2, ex + w * 0.06, ey);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd23e';
+      ctx.beginPath();
+      ctx.moveTo(ex - w * 0.037, ey);
+      ctx.quadraticCurveTo(ex, ey + h * 0.22, ex + w * 0.037, ey);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(ex - w * 0.017, ey);
+      ctx.quadraticCurveTo(ex, ey + h * 0.13, ex + w * 0.017, ey);
+      ctx.closePath(); ctx.fill();
+    });
+    ctx.strokeStyle = 'rgba(255,214,64,0.95)';
+    ctx.lineWidth = Math.max(1.2, w * 0.008);
+    [[-0.3, 0.3], [-0.18, 0.42], [0.22, 0.36], [0.34, 0.26], [0.05, 0.48]].forEach(function (sp) {
+      ctx.beginPath();
+      ctx.moveTo(sp[0] * w, -h * 0.1);
+      ctx.lineTo(sp[0] * w * 1.25, -h * 0.1 + h * sp[1]);
+      ctx.stroke();
+    });
+  }
 
   ctx.restore();
 
@@ -552,13 +766,13 @@ MR.renderRace = function renderRace(ctx, G) {
     ctx.beginPath();
     ctx.rect(0, 0, MR.WIDTH, segment.clip);
     ctx.clip();
-    if (segment.gantry) MR.drawGantry(ctx, segment);
+    if (segment.gantry) MR.drawGantry(ctx, segment, G);
     segment.sprites.forEach(function (sprite) {
       const scale = segment.p1.screen.scale;
       const destX = segment.p1.screen.x + scale * sprite.offset * MR.ROAD_WIDTH * (MR.WIDTH / 2);
       const destY = segment.p1.screen.y;
       const h = scale * (MR.HEIGHT / 2) * 620 * (sprite.scale || 1);
-      MR.drawScenery(ctx, sprite.type, destX, destY, h, sprite.text);
+      MR.drawScenery(ctx, sprite.type, destX, destY, h, sprite.text, sprite);
     });
     const cars = segment.cars.slice().sort(function (a, b) { return b.totalDist - a.totalDist; });
     cars.forEach(function (rival) {
@@ -567,7 +781,8 @@ MR.renderRace = function renderRace(ctx, G) {
       const destX = MR.lerp(segment.p1.screen.x, segment.p2.screen.x, percent) + scale * rival.x * MR.ROAD_WIDTH * (MR.WIDTH / 2);
       const destY = MR.lerp(segment.p1.screen.y, segment.p2.screen.y, percent);
       const destW = scale * MR.ROAD_WIDTH * (MR.WIDTH / 2) * 0.3;
-      MR.drawCarShape(ctx, destX, destY, destW, rival.style, rival.body, rival.trim, '#cfe8ff', rival.name, rival.braking);
+      const rivalDrifting = Math.abs(segment.curve) > 3.3 && rival.speed > MR.MAX_SPEED * 0.48;
+      MR.drawCarShape(ctx, destX, destY, destW, rival.style, rival.body, rival.trim, '#cfe8ff', rival.name, rival.braking, { drifting: rivalDrifting });
     });
     ctx.restore();
   }
@@ -599,28 +814,7 @@ MR.drawPlayerCar = function drawPlayerCar(ctx, G) {
   const lean = G.steerVisual * 0.045 + (G.drifting ? G.steerVisual * 0.09 : 0);
   ctx.rotate(lean);
   ctx.translate(-geo.x, -geo.y);
-  MR.drawCarShape(ctx, geo.x, geo.y, geo.w, G.car.style, G.car.body, G.car.trim, G.car.glass, null, G.braking);
-  // Boost flames at the exhausts: a flickering teardrop with a bright core.
-  if (G.boostTime > 0) {
-    const flick = 0.75 + MR.makeRng(5000 + G.frame)() * 0.45;
-    [-0.265, 0.265].forEach(function (f) {
-      const ex = geo.x + geo.w * f;
-      const ey = geo.y - geo.w * 0.045;
-      ctx.fillStyle = 'rgba(251,133,0,0.85)';
-      ctx.beginPath();
-      ctx.moveTo(ex - geo.w * 0.05, ey);
-      ctx.quadraticCurveTo(ex - geo.w * 0.03, ey + geo.w * 0.06 * flick, ex, ey + geo.w * 0.085 * flick);
-      ctx.quadraticCurveTo(ex + geo.w * 0.03, ey + geo.w * 0.06 * flick, ex + geo.w * 0.05, ey);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#ffd23e';
-      ctx.beginPath();
-      ctx.moveTo(ex - geo.w * 0.028, ey);
-      ctx.quadraticCurveTo(ex, ey + geo.w * 0.055 * flick, ex + geo.w * 0.028, ey);
-      ctx.closePath();
-      ctx.fill();
-    });
-  }
+  MR.drawCarShape(ctx, geo.x, geo.y, geo.w, G.car.style, G.car.body, G.car.trim, G.car.glass, null, G.braking, { boosting: G.boostTime > 0, drifting: G.drifting });
   ctx.restore();
 };
 
