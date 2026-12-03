@@ -18,6 +18,9 @@ MR.MAX_SPEED = 12400; // world units per second; displayed as ~300 km/h
 MR.CENTRIFUGAL = 0.315;
 MR.OFFROAD_LIMIT = 0.34; // fraction of top speed allowed off the asphalt
 MR.CAR_WIDTH = 0.62; // lateral half-width used for contact checks, in road units
+MR.RAIN_GRIP = 0.82; // wet-road grip factor on the night-rain circuit
+MR.RAIN_PUSH = 1.18; // wet roads throw the car wider: centrifugal push grows
+MR.RAIN_BRAKE = 0.92; // longer wet braking distances
 
 // Race modes. Championship runs the three circuits in order; points below
 // are awarded per finishing position (P1..P8) after every championship race.
@@ -46,7 +49,7 @@ MR.CARS = [
     grip: 1.0,
     steer: 1.0,
     brake: 1.0,
-    bars: { speed: 0.78, accel: 0.76, grip: 0.8 },
+    bars: { speed: 0.78, brake: 0.74, grip: 0.8, drift: 0.72 },
   },
   {
     id: 'dart-hatch',
@@ -61,7 +64,7 @@ MR.CARS = [
     grip: 1.14,
     steer: 1.22,
     brake: 1.1,
-    bars: { speed: 0.64, accel: 0.86, grip: 0.94 },
+    bars: { speed: 0.64, brake: 0.88, grip: 0.94, drift: 0.92 },
   },
   {
     id: 'bruiser-v8',
@@ -76,7 +79,7 @@ MR.CARS = [
     grip: 0.88,
     steer: 0.84,
     brake: 0.92,
-    bars: { speed: 0.95, accel: 0.7, grip: 0.62 },
+    bars: { speed: 0.95, brake: 0.68, grip: 0.62, drift: 0.58 },
   },
 ];
 
@@ -97,6 +100,7 @@ MR.CIRCUITS = [
     id: 'meridian-coast',
     name: 'Meridian Coast',
     theme: 'coast',
+    weather: 'dry',
     blurb: 'Sunset harbour run',
     sky: ['#7ec8e3', '#f7b267', '#f4845f'],
     sun: '#fff3c4',
@@ -126,6 +130,7 @@ MR.CIRCUITS = [
     id: 'kestrel-canyon',
     name: 'Kestrel Canyon',
     theme: 'canyon',
+    weather: 'dry',
     blurb: 'Red-rock switchbacks',
     sky: ['#8ec9e8', '#f6c177', '#e07a5f'],
     sun: '#ffedb8',
@@ -155,14 +160,15 @@ MR.CIRCUITS = [
     id: 'aurora-ridge',
     name: 'Aurora Ridge',
     theme: 'ridge',
-    blurb: 'Alpine sweepers',
-    sky: ['#7fb2dd', '#a8d8ea', '#dff3e4'],
-    sun: '#fff7d6',
-    mountains: '#6b7f9e',
-    hills: '#4f7a5e',
-    ground: ['#6fae63', '#5f9c55'],
-    fog: '#bcd8e8',
-    rumble: ['#eef2f5', '#2f6fb2'],
+    weather: 'night-rain',
+    blurb: 'Alpine night rain',
+    sky: ['#0a0f24', '#1b2a4a', '#33506e'],
+    sun: '#e8eef7',
+    mountains: '#232f45',
+    hills: '#1d2b26',
+    ground: ['#2e4a38', '#263f2f'],
+    fog: '#16233a',
+    rumble: ['#9fb0c3', '#24507e'],
     corners: [
       { at: 0.24, name: 'Aurora Sweeper' },
       { at: 0.55, name: 'Pinecrest Kink' },

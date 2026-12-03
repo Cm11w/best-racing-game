@@ -3,10 +3,20 @@
 window.MR = window.MR || {};
 
 MR.panel = function panel(ctx, x, y, w, h, r) {
-  ctx.fillStyle = 'rgba(9,15,26,0.84)';
+  ctx.fillStyle = 'rgba(9,15,26,0.92)';
   MR.roundRect(ctx, x, y, w, h, r || 14);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+};
+
+// Near-opaque panel for the results table: nothing behind it shows through.
+MR.panelSolid = function panelSolid(ctx, x, y, w, h, r) {
+  ctx.fillStyle = 'rgba(9,15,26,0.97)';
+  MR.roundRect(ctx, x, y, w, h, r || 14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 };
@@ -85,44 +95,46 @@ MR.drawHud = function drawHud(ctx, G) {
   MR.text(ctx, modeLine, 640, 100, 16, G.mode === 'timetrial' && G.ghostDelta !== null && G.ghostDelta !== undefined ? (G.ghostDelta <= 0 ? '#2ecc71' : '#ff6b6b') : '#ffd23e', 'center', 700);
 
   // Live standings tower: all 8 drivers with gaps to the leader. Time
-  // Trial swaps it for the lap-time sheet.
-  MR.panel(ctx, 16, 142, 290, 218);
+  // Trial swaps it for the lap-time sheet. The tower sits clear below
+  // the lap panel and narrow enough to leave the gantry readable.
+  MR.panel(ctx, 16, 148, 278, 218);
   if (G.mode === 'timetrial') {
-    MR.text(ctx, 'LAP TIMES', 34, 164, 16, '#9fb3c8');
+    MR.text(ctx, 'LAP TIMES', 34, 170, 16, '#9fb3c8');
     for (let li = 0; li < MR.LAPS_TOTAL; li++) {
-      const ly = 192 + li * 30;
+      const ly = 198 + li * 30;
       const t = G.lapTimes[li];
       MR.text(ctx, 'LAP ' + (li + 1), 34, ly, 19, '#e8eef5');
-      MR.text(ctx, t === undefined ? '—' : MR.formatTime(t) + (t === G.bestLap ? ' ★' : ''), 288, ly, 19, t === G.bestLap && t !== undefined ? '#ffd23e' : '#ffffff', 'right');
+      MR.text(ctx, t === undefined ? '—' : MR.formatTime(t) + (t === G.bestLap ? ' ★' : ''), 276, ly, 19, t === G.bestLap && t !== undefined ? '#ffd23e' : '#ffffff', 'right');
     }
-    MR.text(ctx, 'BEST', 34, 292, 19, '#9fb3c8');
-    MR.text(ctx, MR.formatTime(G.bestLap), 288, 292, 19, '#ffd23e', 'right');
-    MR.text(ctx, 'DRIFT PTS', 34, 326, 16, '#9fb3c8');
-    MR.text(ctx, '' + Math.floor(G.driftPoints || 0), 288, 326, 20, '#38bdf8', 'right');
+    MR.text(ctx, 'BEST', 34, 298, 19, '#9fb3c8');
+    MR.text(ctx, MR.formatTime(G.bestLap), 276, 298, 19, '#ffd23e', 'right');
+    MR.text(ctx, 'DRIFT PTS', 34, 332, 16, '#9fb3c8');
+    MR.text(ctx, '' + Math.floor(G.driftPoints || 0), 276, 332, 20, '#38bdf8', 'right');
   } else {
-    MR.text(ctx, 'STANDINGS', 34, 164, 16, '#9fb3c8');
-    MR.text(ctx, 'GAP', 288, 164, 14, '#9fb3c8', 'right', 600);
+    MR.text(ctx, 'STANDINGS', 34, 170, 16, '#9fb3c8');
+    MR.text(ctx, 'GAP', 276, 170, 14, '#9fb3c8', 'right', 600);
     const order = G.rivals.concat([player]).slice().sort(function (a, b) { return b.totalDist - a.totalDist; });
     const leader = order[0];
     order.forEach(function (r, i) {
-      const ry = 190 + i * 21;
+      const ry = 196 + i * 21;
       if (r === player) {
         ctx.fillStyle = 'rgba(255,210,62,0.22)';
-        MR.roundRect(ctx, 26, ry - 10, 270, 20, 5);
+        MR.roundRect(ctx, 26, ry - 10, 258, 20, 5);
         ctx.fill();
       }
       ctx.fillStyle = r.bodyColor || r.body || '#cccccc';
       ctx.fillRect(34, ry - 6, 14, 12);
       MR.text(ctx, (i + 1) + ' ' + (r === player ? 'YOU' : r.name), 56, ry, 16, r === player ? '#ffd23e' : '#ffffff');
       const gap = r === leader ? '—' : '+' + ((leader.totalDist - r.totalDist) / Math.max(1200, r.speed)).toFixed(2);
-      MR.text(ctx, gap, 288, ry, 15, '#9fb3c8', 'right', 600);
+      MR.text(ctx, gap, 276, ry, 15, '#9fb3c8', 'right', 600);
     });
   }
 
   // Corner guidance banner: next corner, direction and braking cue.
+  // Only one centre banner at a time: a lap banner replaces this one.
   const segIdx2 = Math.floor((((player.totalDist % G.track.trackLength) + G.track.trackLength) % G.track.trackLength) / MR.SEGMENT_LENGTH);
   const upcoming = MR.nextCorner(G.track, segIdx2);
-  if (upcoming.distance < 115) {
+  if (upcoming.distance < 115 && !(G.banner && G.banner.t > 0)) {
     const aheadInfo = MR.curveAhead(G.track, segIdx2 + 2, Math.min(70, upcoming.distance + 24));
     const sev = Math.abs(aheadInfo.curve);
     const cue = sev >= 4.4 ? 'BRAKE EARLY' : sev >= 2.7 ? 'BRAKE · APEX LATE' : sev >= 1.3 ? 'LIFT · FLOW' : 'FLAT OUT';
@@ -141,6 +153,12 @@ MR.drawHud = function drawHud(ctx, G) {
   const next = MR.nextCorner(G.track, segIndex);
   const cornerLabel = next.distance < 46 ? 'NEXT: ' + next.corner.name.toUpperCase() : G.track.circuit.blurb;
   MR.text(ctx, cornerLabel, 1129, 192, cornerLabel.length > 34 ? 13.5 : 15.5, next.distance < 46 ? '#ffd23e' : '#9fb3c8', 'center', 600);
+
+  // Wet-road badge on the night-rain circuit, clear of the centre.
+  if (G.track.circuit.weather === 'night-rain') {
+    MR.panel(ctx, 994, 228, 270, 38, 10);
+    MR.text(ctx, 'RAIN — ROAD SLICK', 1129, 248, 18, '#7dd3fc', 'center');
+  }
 
   // Speed + boost panel.
   MR.panel(ctx, 994, 552, 270, 154);
@@ -162,26 +180,29 @@ MR.drawHud = function drawHud(ctx, G) {
   const speedFill = MR.clamp(player.speed / (MR.MAX_SPEED * G.car.topSpeed * 1.3), 0, 1);
   MR.roundRect(ctx, 1012, 686, 234 * speedFill, 8, 4); ctx.fill();
 
-  // Controls reminder.
-  MR.panel(ctx, 16, 650, 452, 54, 12);
-  MR.text(ctx, '↑ drive   ↓ brake   ← → steer   SPACE drift   P pause   M mute', 34, 678, 17, '#dbe6f2', 'left', 600);
+  // Controls reminder: sized to end clear of the player car.
+  MR.panel(ctx, 16, 656, 448, 48, 12);
+  MR.text(ctx, '↑ drive  ↓ brake  ←→ steer  SPACE drift  P pause  M mute', 32, 681, 16, '#dbe6f2', 'left', 600);
 
-  // Drift chain and slipstream pills sit just above the player car.
-  if (G.drifting) {
-    MR.panel(ctx, 535, 448, 210, 42, 12);
-    MR.text(ctx, 'DRIFT +' + Math.floor(G.driftChain || 0), 640, 470, 24, '#38bdf8', 'center');
-  }
+  // Drift chain and slipstream pills ride high above the player car so
+  // they never cover a rival's bodywork.
   if (G.slipstream) {
-    MR.panel(ctx, 520, 438, 240, 40, 12);
-    MR.text(ctx, 'SLIPSTREAM!' + (G.slipstreamTarget ? ' ' + G.slipstreamTarget : ''), 640, 459, 21, '#7dd3fc', 'center');
+    MR.panel(ctx, 530, 398, 220, 38, 12);
+    MR.text(ctx, 'SLIPSTREAM!' + (G.slipstreamTarget ? ' ' + G.slipstreamTarget : ''), 640, 418, 20, '#7dd3fc', 'center');
+  }
+  if (G.drifting) {
+    const pillY = G.slipstream ? 442 : 398;
+    MR.panel(ctx, 545, pillY, 190, 38, 12);
+    MR.text(ctx, 'DRIFT +' + Math.floor(G.driftChain || 0), 640, pillY + 20, 22, '#38bdf8', 'center');
   }
 
-  // Centre banner (LAP 2, FINAL LAP, DRIFT BOOST!, FINISH!).
+  // Centre banner (LAP 2, FINAL LAP, DRIFT BOOST!, FINISH!): one small
+  // banner in the upper third, never stacked with the corner banner.
   if (G.banner && G.banner.t > 0) {
     const alpha = MR.clamp(G.banner.t / 0.4, 0, 1);
     ctx.globalAlpha = alpha;
-    MR.panel(ctx, 430, 228, 420, 64, 16);
-    MR.text(ctx, G.banner.text, 640, 261, 38, '#ffd23e', 'center');
+    MR.panel(ctx, 505, 186, 270, 42, 12);
+    MR.text(ctx, G.banner.text, 640, 208, 25, '#ffd23e', 'center');
     ctx.globalAlpha = 1;
   }
 
@@ -189,14 +210,14 @@ MR.drawHud = function drawHud(ctx, G) {
   if (G.state === 'countdown') {
     const lit = G.countdown > 2.25 ? 1 : G.countdown > 1.5 ? 2 : G.countdown > 0.75 ? 3 : 3;
     const go = G.countdown <= 0.75;
-    MR.panel(ctx, 540, 240, 200, 92, 16);
+    MR.panel(ctx, 550, 196, 180, 84, 16);
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = go ? '#2ecc71' : i < lit ? '#e33b2e' : 'rgba(255,255,255,0.18)';
       ctx.beginPath();
-      ctx.arc(590 + i * 50, 278, 17, 0, Math.PI * 2);
+      ctx.arc(595 + i * 45, 228, 15, 0, Math.PI * 2);
       ctx.fill();
     }
-    MR.text(ctx, go ? 'GO!' : 'GET READY', 640, 316, 22, go ? '#2ecc71' : '#e8eef5', 'center');
+    MR.text(ctx, go ? 'GO!' : 'GET READY', 640, 262, 20, go ? '#2ecc71' : '#e8eef5', 'center');
   }
 
   if (G.state === 'paused') {
@@ -223,11 +244,11 @@ MR.menuRects = function menuRects() {
 MR.drawMenu = function drawMenu(ctx, G) {
   const rects = MR.menuRects();
   // The cruising race scene is already rendered behind this overlay.
-  ctx.fillStyle = 'rgba(5,9,16,0.42)';
+  ctx.fillStyle = 'rgba(5,9,16,0.52)';
   ctx.fillRect(0, 0, MR.WIDTH, MR.HEIGHT);
 
   MR.text(ctx, 'MERIDIAN RUSH GP', 640, 54, 56, '#ffd23e', 'center');
-  MR.text(ctx, '3 modes · 3 circuits · 3 cars · 7 rivals — drift to boost, slipstream to pass', 640, 96, 20, '#e8eef5', 'center', 600);
+  MR.text(ctx, '3 modes · 3 circuits · 3 cars · 7 rivals · night rain on Aurora Ridge', 640, 96, 20, '#e8eef5', 'center', 600);
   MR.text(ctx, 'CHOOSE YOUR CAR', 120, 124, 17, '#9fb3c8');
   MR.text(ctx, 'CHOOSE YOUR CIRCUIT', 120, 350, 17, '#9fb3c8');
   MR.text(ctx, 'GAME MODE  (keys 1 · 2 · 3)', 120, 528, 17, '#9fb3c8');
@@ -242,17 +263,17 @@ MR.drawMenu = function drawMenu(ctx, G) {
       MR.roundRect(ctx, r.x, r.y, r.w, r.h, 16);
       ctx.stroke();
     }
-    MR.drawCarShape(ctx, r.x + r.w / 2, r.y + 106, 168, car.style, car.body, car.trim, car.glass, null);
-    MR.text(ctx, car.name, r.x + r.w / 2, r.y + 118, 25, selected ? '#ffd23e' : '#ffffff', 'center');
-    MR.text(ctx, car.tag, r.x + r.w / 2, r.y + 138, 14.5, '#9fb3c8', 'center', 600);
-    const bars = [['SPEED', car.bars.speed], ['ACCEL', car.bars.accel], ['GRIP', car.bars.grip]];
+    MR.drawCarShape(ctx, r.x + r.w / 2, r.y + 90, 138, car.style, car.body, car.trim, car.glass, null);
+    MR.text(ctx, car.name, r.x + r.w / 2, r.y + 112, 24, selected ? '#ffd23e' : '#ffffff', 'center');
+    MR.text(ctx, car.tag, r.x + r.w / 2, r.y + 130, 14, '#9fb3c8', 'center', 600);
+    const bars = [['SPD', car.bars.speed], ['BRK', car.bars.brake], ['GRP', car.bars.grip], ['DRF', car.bars.drift]];
     bars.forEach(function (b, j) {
-      const by = r.y + 154 + j * 14;
-      MR.text(ctx, b[0], r.x + 22, by, 12, '#9fb3c8', 'left', 600);
+      const by = r.y + 146 + j * 13;
+      MR.text(ctx, b[0], r.x + 20, by, 11.5, '#9fb3c8', 'left', 600);
       ctx.fillStyle = 'rgba(255,255,255,0.15)';
-      MR.roundRect(ctx, r.x + 86, by - 5, 200, 9, 4); ctx.fill();
+      MR.roundRect(ctx, r.x + 64, by - 4.5, 232, 9, 4); ctx.fill();
       ctx.fillStyle = selected ? '#ffd23e' : '#38bdf8';
-      MR.roundRect(ctx, r.x + 86, by - 5, 200 * b[1], 9, 4); ctx.fill();
+      MR.roundRect(ctx, r.x + 64, by - 4.5, 232 * b[1], 9, 4); ctx.fill();
     });
   });
 
@@ -271,10 +292,16 @@ MR.drawMenu = function drawMenu(ctx, G) {
     MR.drawMinimap(ctx, preview, r.x + 22, r.y + 14, 118, 84, null, null);
     MR.text(ctx, circuit.name, r.x + 156, r.y + 34, 21, selected ? '#ffd23e' : '#ffffff');
     MR.text(ctx, circuit.blurb, r.x + 156, r.y + 58, 13, '#9fb3c8', 'left', 600);
+    const cornerY = circuit.weather === 'night-rain' ? 92 : 82;
+    if (circuit.weather === 'night-rain') {
+      ctx.fillStyle = 'rgba(125,211,252,0.2)';
+      MR.roundRect(ctx, r.x + 156, r.y + 66, 94, 20, 6); ctx.fill();
+      MR.text(ctx, 'NIGHT RAIN', r.x + 203, r.y + 77, 12, '#7dd3fc', 'center');
+    }
     circuit.corners.forEach(function (c, j) {
-      MR.text(ctx, '· ' + c.name, r.x + 156, r.y + 82 + j * 18, 14.5, '#dbe6f2', 'left', 600);
+      MR.text(ctx, '· ' + c.name, r.x + 156, r.y + cornerY + j * 16, 14, '#dbe6f2', 'left', 600);
     });
-    MR.text(ctx, '3 laps · 7 rivals · named corners', r.x + 22, r.y + r.h - 20, 13.5, '#9fb3c8', 'left', 600);
+    MR.text(ctx, '3 laps · 7 rivals · named corners', r.x + 22, r.y + r.h - 14, 13.5, '#9fb3c8', 'left', 600);
   });
 
   MR.MODES.forEach(function (mode, i) {
@@ -298,6 +325,7 @@ MR.drawMenu = function drawMenu(ctx, G) {
   ctx.fill();
   const startLabel = G.mode === 'championship' ? 'START CHAMPIONSHIP' : G.mode === 'timetrial' ? 'START TIME TRIAL' : 'START RACE';
   MR.text(ctx, startLabel, s.x + s.w / 2, s.y + s.h / 2 + 1, 26, '#141a26', 'center');
+  MR.panel(ctx, 232, 670, 816, 34, 10);
   MR.text(ctx, 'Click a card or use ← → ↑ ↓ · 1/2/3 mode · ENTER to race · ↑ drive ↓ brake SPACE drift · M ' + (MR.audio && MR.audio.muted ? 'unmute' : 'mute'), 640, 688, 16, '#dbe6f2', 'center', 600);
 };
 
@@ -309,7 +337,7 @@ MR.resultsRects = function resultsRects() {
 };
 
 MR.drawResults = function drawResults(ctx, G) {
-  ctx.fillStyle = 'rgba(5,9,16,0.62)';
+  ctx.fillStyle = 'rgba(5,9,16,0.8)';
   ctx.fillRect(0, 0, MR.WIDTH, MR.HEIGHT);
   const rows = G.results || [];
   const playerRow = rows.find(function (r) { return r.isPlayer; });
@@ -332,7 +360,7 @@ MR.drawResults = function drawResults(ctx, G) {
     if (champ) MR.text(ctx, 'CHAMPION: ' + (champ.isPlayer ? 'YOU' : champ.name) + ' · ' + (champ.champTotal || 0) + ' PTS', 640, 132, 24, '#2ecc71', 'center');
   }
 
-  MR.panel(ctx, 260, 152, 760, 424, 18);
+  MR.panelSolid(ctx, 260, 152, 760, 424, 18);
   if (isTT) {
     MR.text(ctx, 'LAP', 306, 182, 17, '#9fb3c8');
     MR.text(ctx, 'TIME', 560, 182, 17, '#9fb3c8');
@@ -386,6 +414,6 @@ MR.drawResults = function drawResults(ctx, G) {
   ctx.fill();
   const againLabel = isTT ? 'RUN AGAIN (R)' : isChamp ? (finalRound ? 'NEW CHAMPIONSHIP (R)' : 'NEXT: ' + MR.CIRCUITS[G.champRound + 1].name.toUpperCase() + ' (R)') : 'RACE AGAIN (R)';
   MR.text(ctx, againLabel, rects.again.x + rects.again.w / 2, rects.again.y + rects.again.h / 2 + 1, againLabel.length > 22 ? 19 : 23, '#141a26', 'center');
-  MR.panel(ctx, rects.change.x, rects.change.y, rects.change.w, rects.change.h, 12);
+  MR.panelSolid(ctx, rects.change.x, rects.change.y, rects.change.w, rects.change.h, 12);
   MR.text(ctx, 'CHANGE CAR / CIRCUIT', rects.change.x + rects.change.w / 2, rects.change.y + rects.change.h / 2 + 1, 21, '#e8eef5', 'center');
 };

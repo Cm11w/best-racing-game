@@ -33,9 +33,13 @@ MR.stepPlayer = function stepPlayer(G, dt, controls) {
   }
   const maxEff = boosting ? maxSpeed * 1.3 : G.slipstream ? maxSpeed * 1.05 : maxSpeed;
 
+  // Night rain (Aurora Ridge): the wet road is genuinely slicker — less
+  // steering grip, stronger centrifugal push, longer braking distances.
+  const rain = G.track.circuit.weather === 'night-rain';
+
   // Longitudinal: throttle, brake, coast-down, boost surge.
   const accelRate = (maxSpeed / 4.4) * car.accel;
-  const brakeRate = (maxSpeed / 1.55) * car.brake;
+  const brakeRate = (maxSpeed / 1.55) * car.brake * (rain ? MR.RAIN_BRAKE : 1);
   if (controls.throttle) player.speed += accelRate * dt;
   else if (controls.brake) player.speed -= brakeRate * dt;
   else player.speed -= (maxSpeed / 10) * dt;
@@ -96,9 +100,9 @@ MR.stepPlayer = function stepPlayer(G, dt, controls) {
 
   // Lateral: steering fights the centrifugal push of the bend.
   const dx = dt * 2.05 * speedPercent;
-  const grip = car.grip * (G.drifting ? 1.3 : 1);
+  const grip = car.grip * (G.drifting ? 1.3 : 1) * (rain ? MR.RAIN_GRIP : 1);
   player.x += dx * controls.steer * grip;
-  const push = G.drifting ? MR.CENTRIFUGAL * 0.5 : MR.CENTRIFUGAL;
+  const push = (G.drifting ? MR.CENTRIFUGAL * 0.5 : MR.CENTRIFUGAL) * (rain ? MR.RAIN_PUSH : 1);
   player.x -= dx * speedPercent * segment.curve * push;
   if (player.x > 2.35) { player.x = 2.35; G.shake = Math.max(G.shake, 0.35); }
   if (player.x < -2.35) { player.x = -2.35; G.shake = Math.max(G.shake, 0.35); }

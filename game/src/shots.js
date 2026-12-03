@@ -1,4 +1,4 @@
-// shots.js — deterministic screenshot scenes (?shot=cover|drift|overtake|finish).
+// shots.js — deterministic screenshot scenes (?shot=menu|pack|nightrain|finish).
 // Each scene freezes a seeded race moment so the submitted screenshots are
 // real renders of the game's own code, reproducible byte for byte.
 window.MR = window.MR || {};
@@ -40,109 +40,83 @@ MR.setupShot = function setupShot(G, shotName) {
   G.state = 'race';
   G.particles = [];
 
-  if (shotName === 'cover') {
-    // Lap 2, charging at the gantry: chequered line, LAP, speed and minimap
-    // all share the frame.
+  if (shotName === 'menu') {
+    // The garage: three car cards with stat bars, three circuit outlines
+    // and the three game modes, Championship selected, over a cruising
+    // Meridian Coast backdrop. Frozen so the frame reproduces exactly.
     G.carIndex = 0;
     G.trackIndex = 0;
+    G.mode = 'championship';
+    MR.setupBackdrop(G);
+    G.state = 'menu';
+    G.frozen = true;
+    G.frame = 240;
+    return;
+  } else if (shotName === 'pack') {
+    // Lap 2 on Meridian Coast, mid-bend just past Lighthouse Bend: five
+    // rivals form a pack through the curve, dense harbour scenery on
+    // both verges, clean HUD with no centre banner.
+    G.carIndex = 0;
+    G.trackIndex = 0;
+    G.mode = 'quick';
     MR.resetRace(G);
     const TL = G.track.trackLength;
-    G.player.totalDist = 2 * TL - 9 * MR.SEGMENT_LENGTH;
-    G.player.x = -0.18;
-    G.player.speed = MR.MAX_SPEED * 0.835;
-    G.raceTime = 43.142;
+    const cornerSeg = G.track.corners[0].segment;
+    G.player.totalDist = TL + (cornerSeg + 14) * MR.SEGMENT_LENGTH;
+    G.player.x = -0.25;
+    G.player.speed = MR.MAX_SPEED * 0.78;
+    G.raceTime = 31.204;
     G.bestLap = 23.6;
     G.lastLap = 23.6;
     G.lapTimes = [23.6];
     G.lapStart = 23.6;
     G.driftPoints = 640;
-    G.boostCharge = 0.72;
-    G.steerVisual = 0.06;
-    MR.placeRival(G, 'TOMA', 1900, 0.35, 0.85).braking = true;
-    MR.placeRival(G, 'SABLE', 3400, -0.25, 0.86).braking = true;
-    MR.placeRival(G, 'JUNO', -1400, 0.4, 0.8);
-    MR.placeRival(G, 'VERA', -2100, -0.35, 0.79);
-    MR.placeRival(G, 'PIKE', -3300, 0.15, 0.77);
-    MR.placeRival(G, 'MIRA', -4500, -0.1, 0.76);
-    MR.placeRival(G, 'OTTO', -5800, 0.3, 0.74);
-    MR.setBanner(G, 'LAP 2', 2.0);
-    G.state = 'race';
-  } else if (shotName === 'drift') {
-    // Final lap in the canyon, mid-drift through Cactus Hairpin.
-    G.carIndex = 1;
-    G.trackIndex = 1;
-    MR.resetRace(G);
-    const TL = G.track.trackLength;
-    const cornerSeg = G.track.corners[0].segment;
-    G.player.totalDist = 2 * TL + (cornerSeg - 21) * MR.SEGMENT_LENGTH;
-    G.player.x = 0.38;
-    G.player.speed = MR.MAX_SPEED * 0.66;
-    G.raceTime = 55.913;
-    G.bestLap = 23.9;
-    G.lastLap = 24.4;
-    G.lapTimes = [24.4, 26.5];
-    G.lapStart = 50.9;
-    G.drifting = true;
-    G.driftPoints = 1840;
-    G.driftChain = 420;
-    G.boostCharge = 0.62;
-    G.steerVisual = 0.85;
-    // Rivals spaced along the bend so no two cars overlap in frame.
-    MR.placeRival(G, 'JUNO', 1400, -0.35, 0.68);
-    MR.placeRival(G, 'TOMA', 2700, 0.3, 0.7);
-    MR.placeRival(G, 'PIKE', 4400, -0.45, 0.72);
-    MR.placeRival(G, 'VERA', 6200, 0.15, 0.74);
-    MR.placeRival(G, 'SABLE', 8200, -0.2, 0.75);
-    MR.placeRival(G, 'MIRA', -1700, 0.2, 0.66);
-    MR.placeRival(G, 'OTTO', -3400, -0.25, 0.64);
-    const rng = MR.makeRng(4242);
-    for (let i = 0; i < 26; i++) {
-      G.particles.push({
-        kind: 'smoke', x: G.player.x - 0.08 - rng() * 0.26, z: 0,
-        vx: -1.1 - rng() * 0.9, life: 0.95, age: rng() * 0.85, size: 0.6 + rng() * 0.9,
-      });
-    }
+    G.boostCharge = 0.42;
+    G.steerVisual = 0.3;
+    MR.placeRival(G, 'TOMA', 950, 0.4, 0.8);
+    MR.placeRival(G, 'SABLE', 1650, -0.45, 0.81);
+    MR.placeRival(G, 'JUNO', 2450, 0.25, 0.82);
+    MR.placeRival(G, 'VERA', 3400, -0.2, 0.83);
+    MR.placeRival(G, 'PIKE', 5300, 0.15, 0.84);
+    MR.placeRival(G, 'MIRA', -1100, 0.25, 0.76);
+    MR.placeRival(G, 'OTTO', -2300, -0.2, 0.74);
     G.banner = null;
     G.state = 'race';
-  } else if (shotName === 'overtake') {
-    // Boosting past VERA on Aurora Ridge with a corner billboard in view.
+  } else if (shotName === 'nightrain') {
+    // Aurora Ridge at night in the rain: wet road, headlight pools,
+    // tail-lamp reflections and the RAIN badge, chasing three rivals
+    // through the Aurora Sweeper.
     G.carIndex = 0;
     G.trackIndex = 2;
+    G.mode = 'quick';
     MR.resetRace(G);
     const TL = G.track.trackLength;
     const cornerSeg = G.track.corners[0].segment;
-    G.player.totalDist = TL + (cornerSeg - 21) * MR.SEGMENT_LENGTH;
-    G.player.x = -0.3;
-    G.player.speed = MR.MAX_SPEED * 1.02;
-    G.raceTime = 27.704;
-    G.bestLap = 23.2;
-    G.lastLap = 23.2;
-    G.lapTimes = [23.2];
-    G.lapStart = 23.2;
-    G.driftPoints = 920;
-    G.boostTime = 1.4;
-    G.boostCharge = 0;
-    G.slipstream = true;
-    G.slipstreamTarget = 'VERA';
-    G.steerVisual = -0.45;
-    MR.placeRival(G, 'VERA', 520, 0.12, 0.88);
-    MR.placeRival(G, 'MIRA', 1600, -0.2, 0.9);
-    MR.placeRival(G, 'TOMA', 3600, 0.3, 0.92);
-    MR.placeRival(G, 'PIKE', -800, -0.4, 0.85);
-    MR.placeRival(G, 'JUNO', -1900, 0.3, 0.84);
-    MR.placeRival(G, 'SABLE', -3100, -0.2, 0.83);
-    MR.placeRival(G, 'OTTO', -4400, 0.1, 0.81);
-    const rng2 = MR.makeRng(777);
-    for (let i = 0; i < 10; i++) {
-      G.particles.push({ kind: 'spark', x: G.player.x + (rng2() - 0.5) * 0.5, z: 0, vx: (rng2() - 0.5) * 2.6, life: 0.3, age: rng2() * 0.25, size: 0.4 + rng2() * 0.4 });
-      G.particles.push({ kind: 'flame', x: G.player.x + (rng2() - 0.5) * 0.3, z: 0, vx: (rng2() - 0.5) * 0.4, life: 0.32, age: rng2() * 0.28, size: 0.6 + rng2() * 0.5 });
-    }
+    G.player.totalDist = TL + (cornerSeg + 12) * MR.SEGMENT_LENGTH;
+    G.player.x = -0.2;
+    G.player.speed = MR.MAX_SPEED * 0.72;
+    G.raceTime = 29.418;
+    G.bestLap = 24.1;
+    G.lastLap = 24.1;
+    G.lapTimes = [24.1];
+    G.lapStart = 24.1;
+    G.driftPoints = 480;
+    G.boostCharge = 0.35;
+    G.steerVisual = -0.25;
+    MR.placeRival(G, 'VERA', 800, 0.3, 0.74).braking = true;
+    MR.placeRival(G, 'MIRA', 1750, -0.35, 0.76);
+    MR.placeRival(G, 'TOMA', 2850, 0.15, 0.78);
+    MR.placeRival(G, 'JUNO', -1000, -0.3, 0.7);
+    MR.placeRival(G, 'PIKE', -2000, 0.2, 0.69);
+    MR.placeRival(G, 'SABLE', -3100, -0.15, 0.68);
+    MR.placeRival(G, 'OTTO', -4300, 0.3, 0.66);
     G.banner = null;
     G.state = 'race';
   } else if (shotName === 'finish') {
     // The results table after a close three-lap fight on Meridian Coast.
     G.carIndex = 0;
     G.trackIndex = 0;
+    G.mode = 'championship';
     MR.resetRace(G);
     const TL = G.track.trackLength;
     G.player.totalDist = 3 * TL + 260;
@@ -156,7 +130,6 @@ MR.setupShot = function setupShot(G, shotName) {
     G.newBest = true;
     // Championship round 2: round-1 points carry into the table, and
     // finalizeResults banks this race's 10-8-6-5-4-3-2-1 on top.
-    G.mode = 'championship';
     G.champRound = 1;
     G.champPoints = { TOMA: 10, YOU: 8, SABLE: 6, JUNO: 5, PIKE: 4, MIRA: 3, OTTO: 2, VERA: 1 };
     G.champAwarded = false;
@@ -177,10 +150,6 @@ MR.setupShot = function setupShot(G, shotName) {
     G.player.bestLap = 20.0;
     MR.finalizeResults(G);
     G.state = 'finished';
-  } else if (shotName === 'menu') {
-    G.frozen = false;
-    G.state = 'menu';
-    return;
   }
   MR.refreshStandings(G);
 };

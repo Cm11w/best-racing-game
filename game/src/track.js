@@ -52,7 +52,10 @@ MR.buildTrack = function buildTrack(circuit, seed) {
   }[circuit.theme];
 
   for (let i = 8; i < total; i++) {
-    if (rng() < 0.62) {
+    // Dense verges: a near prop on most segments, a mid prop on over
+    // half, and a far backdrop layer — both sides of the road stay
+    // populated through every corner without covering the asphalt.
+    if (rng() < 0.88) {
       const side = rng() < 0.5 ? -1 : 1;
       segments[i].sprites.push({
         type: props[Math.floor(rng() * props.length)],
@@ -60,12 +63,20 @@ MR.buildTrack = function buildTrack(circuit, seed) {
         scale: 0.95 + rng() * 0.8,
       });
     }
-    if (rng() < 0.3) {
+    if (rng() < 0.58) {
       const side2 = rng() < 0.5 ? -1 : 1;
       segments[i].sprites.push({
         type: props[Math.floor(rng() * props.length)],
         offset: side2 * (2.2 + rng() * 3.2),
         scale: 0.85 + rng() * 1.0,
+      });
+    }
+    if (rng() < 0.3) {
+      const side3 = rng() < 0.5 ? -1 : 1;
+      segments[i].sprites.push({
+        type: props[Math.floor(rng() * props.length)],
+        offset: side3 * (3.6 + rng() * 2.6),
+        scale: 1.2 + rng() * 1.0,
       });
     }
   }
@@ -79,9 +90,9 @@ MR.buildTrack = function buildTrack(circuit, seed) {
   }
   // Grandstands flank the start/finish straight on every circuit, close
   // enough to the road to read in the cover frame.
-  segments[5].sprites.push({ type: 'grandstand', offset: 1.6, scale: 3.0 });
-  segments[20].sprites.push({ type: 'grandstand', offset: -1.6, scale: 2.6 });
-  segments[30].sprites.push({ type: 'grandstand', offset: 1.7, scale: 2.2 });
+  segments[5].sprites.push({ type: 'grandstand', offset: 1.9, scale: 2.7 });
+  segments[20].sprites.push({ type: 'grandstand', offset: -1.9, scale: 2.5 });
+  segments[30].sprites.push({ type: 'grandstand', offset: 2.0, scale: 2.2 });
   if (circuit.theme === 'canyon') {
     segments[Math.floor(total * 0.48)].sprites.push({ type: 'mesa', offset: -4.2, scale: 1.8 });
     segments[Math.floor(total * 0.78)].sprites.push({ type: 'arch', offset: 3.2, scale: 1.4 });
@@ -92,8 +103,8 @@ MR.buildTrack = function buildTrack(circuit, seed) {
   corners.forEach(function (c) {
     const idx = (c.segment - 6 + total) % total;
     segments[idx].sprites.push({ type: 'billboard', offset: 1.5, scale: 1, text: c.name.toUpperCase() });
-    const idx2 = (c.segment - 14 + total) % total;
-    segments[idx2].sprites.push({ type: 'billboard', offset: -1.5, scale: 0.9, text: 'MERIDIAN GP' });
+    const idx2 = (c.segment - 26 + total) % total;
+    segments[idx2].sprites.push({ type: 'billboard', offset: -1.6, scale: 0.9, text: 'MERIDIAN GP' });
     // Corner furniture on the outside of the bend: braking boards count
     // down 150 / 100 / 50, chevrons point through the turn, tyre stacks
     // guard the apex, and skid marks darken the drift line.

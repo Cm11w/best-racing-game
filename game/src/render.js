@@ -57,12 +57,53 @@ MR.makeRidge = function makeRidge(seed, peaks) {
 
 MR.drawSky = function drawSky(ctx, G) {
   const circuit = G.track.circuit;
+  const night = circuit.weather === 'night-rain';
   const grad = ctx.createLinearGradient(0, 0, 0, MR.HEIGHT * 0.62);
   grad.addColorStop(0, circuit.sky[0]);
   grad.addColorStop(0.55, circuit.sky[1]);
   grad.addColorStop(1, circuit.sky[2]);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, MR.WIDTH, MR.HEIGHT);
+
+  if (night) {
+    // Night rain sky: fixed stars, a pale moon, dim cloud banks.
+    const starRng = MR.makeRng(20261203);
+    ctx.fillStyle = 'rgba(230,238,250,0.85)';
+    for (let i = 0; i < 110; i++) {
+      const sx = starRng() * MR.WIDTH;
+      const sy = starRng() * MR.HEIGHT * 0.42;
+      const sr = 0.7 + starRng() * 1.5;
+      ctx.globalAlpha = 0.35 + starRng() * 0.6;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const moonX = MR.WIDTH * 0.71 - (G.skyOffset * 0.3) % (MR.WIDTH * 0.3);
+    const moonY = MR.HEIGHT * 0.16;
+    const halo = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 110);
+    halo.addColorStop(0, 'rgba(200,218,245,0.4)');
+    halo.addColorStop(1, 'rgba(200,218,245,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(moonX - 120, moonY - 120, 240, 240);
+    ctx.fillStyle = circuit.sun;
+    ctx.beginPath(); ctx.arc(moonX, moonY, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(160,175,200,0.5)';
+    ctx.beginPath(); ctx.arc(moonX - 9, moonY - 6, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX + 11, moonY + 9, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(18,28,48,0.55)';
+    for (let i = 0; i < 6; i++) {
+      const cx = ((i * 317 + 60 - G.skyOffset * (0.35 + (i % 3) * 0.2)) % (MR.WIDTH + 300) + MR.WIDTH + 300) % (MR.WIDTH + 300) - 150;
+      const cy = 40 + (i % 3) * 34;
+      const cw = 90 + (i % 3) * 44;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, cw * 0.5, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - cw * 0.28, cy + 5, cw * 0.3, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + cw * 0.3, cy + 5, cw * 0.32, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    MR.drawRidge(ctx, G.ridgeFar, MR.HEIGHT * 0.52, 120, circuit.mountains, G.skyOffset * 0.5);
+    MR.drawRidge(ctx, G.ridgeNear, MR.HEIGHT * 0.565, 74, circuit.hills, G.skyOffset * 1.1);
+    return;
+  }
 
   // Sun disc with a soft halo, drifting slowly against the curves.
   const sunX = MR.WIDTH * 0.79 - (G.skyOffset * 0.35) % (MR.WIDTH * 0.4);
@@ -130,10 +171,17 @@ MR.renderSegment = function renderSegment(ctx, G, segment) {
   MR.polygon(ctx, p1.x - p1.w - r1, p1.y, p1.x - p1.w, p1.y, p2.x - p2.w, p2.y, p2.x - p2.w - r2, p2.y, rumble);
   MR.polygon(ctx, p1.x + p1.w + r1, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x + p2.w + r2, p2.y, rumble);
 
+  const wet = circuit.weather === 'night-rain';
   if (segment.index === 0) {
     MR.drawFinishLine(ctx, p1, p2);
   } else {
-    MR.polygon(ctx, p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, alt ? '#3c4148' : '#43484f');
+    MR.polygon(ctx, p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, wet ? (alt ? '#22252c' : '#272b33') : (alt ? '#3c4148' : '#43484f'));
+    if (wet) {
+      // Wet sheen: a pale reflective wash down the middle of the road.
+      ctx.globalAlpha = 0.13;
+      MR.polygon(ctx, p1.x - p1.w * 0.55, p1.y, p1.x + p1.w * 0.55, p1.y, p2.x + p2.w * 0.55, p2.y, p2.x - p2.w * 0.55, p2.y, '#9fc4e8');
+      ctx.globalAlpha = 1;
+    }
     // Skid marks: twin dark streaks through the drift corners.
     if (segment.skid) {
       ctx.globalAlpha = 0.34;
@@ -514,15 +562,52 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
   ctx.save();
   ctx.translate(x, y);
 
-  // Soft ground shadow: a wide faint ellipse under a darker core.
-  ctx.fillStyle = 'rgba(10,14,20,0.18)';
+  // Ground shadow: a wide soft ellipse under a darker core, grounding
+  // every car on the road.
+  ctx.fillStyle = 'rgba(8,11,17,0.26)';
   ctx.beginPath();
-  ctx.ellipse(0, -h * 0.01, w * 0.62, h * 0.13, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -h * 0.005, w * 0.66, h * 0.15, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(10,14,20,0.38)';
+  ctx.fillStyle = 'rgba(8,11,17,0.5)';
   ctx.beginPath();
-  ctx.ellipse(0, -h * 0.02, w * 0.52, h * 0.09, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -h * 0.015, w * 0.54, h * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Wet-road reflection: the body colour and tail lamps smear down the
+  // slick surface toward the camera.
+  if (opts.wet && w > 18) {
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, h * 0.16, w * 0.42, h * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#ff4d4d';
+    [-0.32, 0.32].forEach(function (f) {
+      ctx.beginPath();
+      ctx.ellipse(f * w, h * 0.2, w * 0.07, h * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // Headlight pools on the road ahead at night (drawn before the shell
+  // so the car sits in its own light).
+  if (opts.night && w > 18) {
+    [-0.3, 0.3].forEach(function (f) {
+      const grad = ctx.createLinearGradient(0, -h * 0.75, 0, -h * 2.1);
+      grad.addColorStop(0, 'rgba(255,236,170,0.34)');
+      grad.addColorStop(1, 'rgba(255,236,170,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(f * w - w * 0.05, -h * 0.72);
+      ctx.lineTo(f * w + w * 0.05, -h * 0.72);
+      ctx.lineTo(f * w + w * 0.3, -h * 2.1);
+      ctx.lineTo(f * w - w * 0.3, -h * 2.1);
+      ctx.closePath();
+      ctx.fill();
+    });
+  }
 
   // Tyre smoke while drifting: layered puffs spilling off the rear wheels.
   if (opts.drifting && w > 26) {
@@ -537,9 +622,9 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
 
   // Body shell per silhouette, shaded with a vertical gradient.
   const bodyGrad = ctx.createLinearGradient(0, -h * 1.05, 0, 0);
-  bodyGrad.addColorStop(0, MR.shade(body, 34));
+  bodyGrad.addColorStop(0, MR.shade(body, 52));
   bodyGrad.addColorStop(0.45, body);
-  bodyGrad.addColorStop(1, MR.shade(body, -38));
+  bodyGrad.addColorStop(1, MR.shade(body, -56));
   ctx.fillStyle = bodyGrad;
   if (style === 'gt') {
     MR.roundRect(ctx, -w * 0.5, -h * 0.72, w, h * 0.62, w * 0.09); ctx.fill();
@@ -580,10 +665,14 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
     ctx.fillRect(-w * 0.52, -h * 0.78, w * 1.04, h * 0.07);
   }
 
-  // Shoulder highlight and lower-body shade give the shell its volume.
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.fillRect(-w * 0.47, -h * 0.7, w * 0.94, h * 0.045);
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  // Shoulder highlight, side shade and lower-body shade give the shell
+  // its volume.
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  ctx.fillRect(-w * 0.47, -h * 0.7, w * 0.94, h * 0.05);
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillRect(-w * 0.47, -h * 0.66, w * 0.09, h * 0.5);
+  ctx.fillRect(w * 0.38, -h * 0.66, w * 0.09, h * 0.5);
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.fillRect(-w * 0.47, -h * 0.2, w * 0.94, h * 0.09);
 
   // Wheels drawn over the shell's lower corners so the rims read: dark
@@ -633,11 +722,12 @@ MR.drawCarShape = function drawCarShape(ctx, x, y, w, style, body, trim, glass, 
   const stripeW = style === 'v8' ? w * 0.2 : w * 0.13;
   ctx.fillRect(-stripeW / 2, -h * 0.72, stripeW, h * 0.6);
 
-  // Taillights and plate. Under braking they flare with a wide red glow.
-  if (braking) {
+  // Taillights and plate. Under braking they flare with a wide red glow;
+  // at night they always burn through the rain.
+  if (braking || opts.night) {
     [-0.34, 0.34].forEach(function (f) {
       const glow = ctx.createRadialGradient(f * w, -h * 0.43, 2, f * w, -h * 0.43, w * 0.2);
-      glow.addColorStop(0, 'rgba(255,40,40,0.75)');
+      glow.addColorStop(0, braking ? 'rgba(255,40,40,0.75)' : 'rgba(255,60,60,0.45)');
       glow.addColorStop(1, 'rgba(255,40,40,0)');
       ctx.fillStyle = glow;
       ctx.fillRect(f * w - w * 0.2, -h * 0.43 - w * 0.2, w * 0.4, w * 0.4);
@@ -782,13 +872,18 @@ MR.renderRace = function renderRace(ctx, G) {
       const destY = MR.lerp(segment.p1.screen.y, segment.p2.screen.y, percent);
       const destW = scale * MR.ROAD_WIDTH * (MR.WIDTH / 2) * 0.3;
       const rivalDrifting = Math.abs(segment.curve) > 3.3 && rival.speed > MR.MAX_SPEED * 0.48;
-      MR.drawCarShape(ctx, destX, destY, destW, rival.style, rival.body, rival.trim, '#cfe8ff', rival.name, rival.braking, { drifting: rivalDrifting });
+      const wetNight = G.track.circuit.weather === 'night-rain';
+      // Nameplates show only in the race itself: none bleed through the
+      // menu cards or the results table.
+      const label = (G.state === 'race' || G.state === 'countdown' || G.state === 'paused') ? rival.name : null;
+      MR.drawCarShape(ctx, destX, destY, destW, rival.style, rival.body, rival.trim, '#cfe8ff', label, rival.braking, { drifting: rivalDrifting, wet: wetNight, night: wetNight });
     });
     ctx.restore();
   }
 
   MR.drawPlayerCar(ctx, G);
   MR.drawParticles(ctx, G);
+  if (G.track.circuit.weather === 'night-rain') MR.drawRain(ctx, G);
   MR.drawSpeedLines(ctx, G);
 
   // Soft vignette keeps the eye on the road.
@@ -800,10 +895,12 @@ MR.renderRace = function renderRace(ctx, G) {
 };
 
 MR.playerCarGeometry = function playerCarGeometry(G) {
-  const w = MR.WIDTH * 0.265;
+  // A fifth smaller than the old sprite so the whole car — wing, wheels
+  // and boost flames — sits inside the frame and clear of the HUD bars.
+  const w = MR.WIDTH * 0.212;
   const bounce = Math.sin(G.player.totalDist * 0.012) * (G.player.speed / MR.MAX_SPEED) * 3 + (G.offroad ? Math.sin(G.frame * 1.7) * 2.4 : 0);
   const x = MR.WIDTH / 2 + G.steerVisual * 26;
-  const y = MR.HEIGHT - 26 + bounce;
+  const y = MR.HEIGHT - 24 + bounce;
   return { x: x, y: y, w: w };
 };
 
@@ -814,7 +911,8 @@ MR.drawPlayerCar = function drawPlayerCar(ctx, G) {
   const lean = G.steerVisual * 0.045 + (G.drifting ? G.steerVisual * 0.09 : 0);
   ctx.rotate(lean);
   ctx.translate(-geo.x, -geo.y);
-  MR.drawCarShape(ctx, geo.x, geo.y, geo.w, G.car.style, G.car.body, G.car.trim, G.car.glass, null, G.braking, { boosting: G.boostTime > 0, drifting: G.drifting });
+  const wetNight = G.track.circuit.weather === 'night-rain';
+  MR.drawCarShape(ctx, geo.x, geo.y, geo.w, G.car.style, G.car.body, G.car.trim, G.car.glass, null, G.braking, { boosting: G.boostTime > 0, drifting: G.drifting, wet: wetNight, night: wetNight });
   ctx.restore();
 };
 
@@ -844,6 +942,34 @@ MR.drawParticles = function drawParticles(ctx, G) {
       ctx.beginPath(); ctx.arc(px, py + 8, r * 0.5, 0, Math.PI * 2); ctx.fill();
     }
   });
+};
+
+// Rain streaks slanting through the headlights. Seeded by frame so a
+// frozen screenshot reproduces exactly.
+MR.drawRain = function drawRain(ctx, G) {
+  const rng = MR.makeRng(5000 + G.frame * 31);
+  ctx.strokeStyle = 'rgba(185,214,245,0.4)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < 150; i++) {
+    const rx = rng() * (MR.WIDTH + 80) - 40;
+    const ry = rng() * MR.HEIGHT;
+    const len = 16 + rng() * 22;
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx - len * 0.22, ry + len);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(220,238,255,0.55)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < 40; i++) {
+    const rx = rng() * (MR.WIDTH + 80) - 40;
+    const ry = rng() * MR.HEIGHT;
+    const len = 26 + rng() * 26;
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx - len * 0.22, ry + len);
+  }
+  ctx.stroke();
 };
 
 MR.drawSpeedLines = function drawSpeedLines(ctx, G) {

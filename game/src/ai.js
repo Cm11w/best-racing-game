@@ -31,7 +31,9 @@ MR.stepRival = function stepRival(G, rival, dt) {
   else rubber = MR.clamp(1 + (gap / track.trackLength) * 0.05, 0.97, 1);
 
   const base = MR.MAX_SPEED * MR.styleTopSpeed(rival.style) * rival.skill * rubber;
-  const cornerLimit = MR.MAX_SPEED * MR.cornerSpeedLimit(ahead.curve, rival.skill) * rubber;
+  // Rivals respect the wet road too: corner speeds drop in the night rain.
+  const wet = track.circuit.weather === 'night-rain' ? 0.94 : 1;
+  const cornerLimit = MR.MAX_SPEED * MR.cornerSpeedLimit(ahead.curve, rival.skill) * rubber * wet;
   const target = Math.min(base, cornerLimit);
   rival.braking = target < rival.speed - 60;
   if (rival.speed < target) rival.speed = Math.min(target, rival.speed + (MR.MAX_SPEED / 4.8) * dt);
@@ -71,7 +73,8 @@ MR.autopilotControls = function autopilotControls(G) {
   const speedPercent = player.speed / (MR.MAX_SPEED * G.car.topSpeed);
   const lookCount = Math.floor(26 + speedPercent * 36);
   const ahead = MR.curveAhead(track, segIndex + 2, lookCount);
-  const limit = MR.cornerSpeedLimit(ahead.curve, 0.82 + G.car.grip * 0.16) * G.car.topSpeed;
+  const wet = track.circuit.weather === 'night-rain' ? 0.92 : 1;
+  const limit = MR.cornerSpeedLimit(ahead.curve, 0.82 + G.car.grip * 0.16) * G.car.topSpeed * wet;
   let targetX = Math.abs(ahead.curve) > 1.2 ? -Math.sign(ahead.curve) * 0.5 : 0;
   for (let i = 0; i < G.rivals.length; i++) {
     const dz = G.rivals[i].totalDist - player.totalDist;
