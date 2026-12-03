@@ -12,8 +12,15 @@ synthesised with WebAudio.
 Race 3 laps against 7 named rivals on three circuits with their own shapes,
 scenery and named corners. Corners reward braking early: arrive too fast
 and centrifugal force throws the car wide onto the grass. Hold a drift
-through a bend to charge boost, then release it for a surge down the next
-straight.
+through a bend to charge boost and score drift points, then release it for
+a surge down the next straight — or tuck in behind a rival and let the
+slipstream tow you past.
+
+**3 modes · 3 circuits · 3 cars · 7 rivals.** Quick Race for a single
+grand prix, a three-round Championship with a 10-8-6-5-4-3-2-1 points
+table, or a solo Time Trial against the ghost of your best lap. A live
+standings tower, corner guidance banners ("BRAKE EARLY · 150m"), braking
+boards, chevrons, grandstands and skid marks keep every lap readable.
 
 ## How to play
 
@@ -23,9 +30,11 @@ Open `game/index.html` in a desktop browser, or serve the folder:
 node serve.ts        # then open http://localhost:8080
 ```
 
-Pick a car and a circuit on the menu (click a card, or use the arrow keys),
-then press **START RACE** or Enter. After the start lights, race 3 laps;
-the results table ranks all 8 drivers by total time and best lap.
+Pick a car, a circuit and a game mode on the menu (click a card, use the
+arrow keys, or press **1 / 2 / 3** for Quick Race / Championship / Time
+Trial), then press **START RACE** or Enter. After the start lights, race
+3 laps; the results table ranks all 8 drivers by total time and best lap,
+with championship points and cumulative totals in Championship mode.
 
 ### Controls
 
@@ -34,11 +43,37 @@ the results table ranks all 8 drivers by total time and best lap.
 | ↑ / W | Accelerate |
 | ↓ / S | Brake |
 | ← → / A D | Steer |
-| Space | Hold to drift (charges boost), release to boost |
+| Space | Hold to drift (charges boost + drift points), release to boost |
+| Slipstream | Sit close behind a rival for a tow, then pull out to pass |
+| 1 / 2 / 3, Tab | Choose game mode on the menu |
 | P | Pause |
 | M | Mute / unmute |
 | R | Race again (on the results screen) |
 | Mouse | Menu cards and buttons |
+
+## Game modes
+
+- **Quick Race** — one 3-lap race against the 7 rivals on any circuit.
+- **Championship** — Meridian Coast, Kestrel Canyon and Aurora Ridge in
+  order. Each race awards 10-8-6-5-4-3-2-1 points by finishing position;
+  the cumulative table is shown after every round and a champion is crowned
+  after the final. The HUD tracks your round and points total live.
+- **Time Trial** — solo against the clock. The HUD shows a live ghost
+  delta against your best-lap pace, and the results screen is a lap sheet
+  (each lap, its gap to your best, and your drift points).
+
+## On track
+
+- Live 8-driver standings tower with gaps to the leader.
+- Corner guidance banner: next corner name, direction and a braking cue
+  (BRAKE EARLY / APEX LATE / FLAT OUT) with the distance in metres.
+- Braking boards (150 / 100 / 50), yellow chevrons and tyre stacks mark
+  every named corner; skid marks darken the drift line.
+- Grandstands with crowds and flags at start/finish, start-light gantry,
+  gradient-shaded cars with rimmed wheels, brake-light flare, boost
+  flames with sparks and tyre smoke while drifting.
+- Drift points accumulate for faster, harder drifts; the chain banks when
+  the drift ends. Last lap and best lap sit beside the race clock.
 
 ## Cars and circuits
 
@@ -68,15 +103,15 @@ screenshots/             4 renders of the game (cover, drift, overtake, finish)
 game/index.html          page shell; loads the classic scripts below
 game/src/random.js       seeded RNG, numeric helpers, time formatting
 game/src/config.js       cars, circuits, rivals, shared constants
-game/src/track.js        segment builder, scenery, billboards, minimap outline
+game/src/track.js        segment builder, scenery, grandstands, braking boards, chevrons, skid marks
 game/src/input.js        keyboard/mouse state and smoothed steering
-game/src/physics.js      player physics: centrifugal push, drift boost, contact
+game/src/physics.js      player physics: centrifugal push, drift boost + points, slipstream, contact
 game/src/ai.js           rival drivers and the demo autopilot
 game/src/render.js       pseudo-3D renderer: road, scenery, cars, gantry, particles
-game/src/hud.js          HUD, minimap, menu, banners, results table
+game/src/hud.js          HUD, standings tower, corner guidance, minimap, menu, results + points tables
 game/src/audio.js        procedural WebAudio engine/skid/boost/jingle
 game/src/shots.js        deterministic screenshot scenes (?shot=cover etc.)
-game/src/main.js         game state, race flow, lap timing, main loop
+game/src/main.js         game state, modes, championship flow, lap timing, main loop
 ```
 
 ## Determinism
@@ -86,7 +121,8 @@ Screenshot scenes (`index.html?shot=cover&seed=7`, `drift`, `overtake`,
 `finish`) freeze seeded race moments, so the submitted screenshots
 reproduce exactly. `index.html?demo=1` runs an autopilot race for
 play-testing, and `?demo=1&sim=1` runs that race synchronously to the
-results screen for headless checks. The hand-in program is deterministic
+results screen for headless checks (add `&mode=championship` or
+`&mode=timetrial` to check those modes the same way). The hand-in program is deterministic
 too: two runs of `node main.ts` write byte-identical output.
 
 ## Licence
